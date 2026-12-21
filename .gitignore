@@ -1,3 +1,10 @@
 AGENTS.local.md
 *.local.*
 .DS_Store
+
+# Flutter / Dart
+.dart_tool/
+build/
+.flutter-plugins-dependencies
+*.iml
+.idea/
