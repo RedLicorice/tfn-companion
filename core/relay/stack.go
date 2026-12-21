@@ -9,6 +9,7 @@ import (
 	"github.com/RedLicorice/tfn-companion/core/internal/linkstack"
 	"github.com/RedLicorice/tfn-companion/core/policy"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 )
 
 var (
@@ -37,6 +38,7 @@ func newNetStack(cfg Config, out func(pkt []byte)) (*netStack, error) {
 	n.ctx, n.cancel = context.WithCancel(context.Background())
 	fwd := tcp.NewForwarder(link.Stack, 0, 1024, n.handleTCP)
 	link.Stack.SetTransportProtocolHandler(tcp.ProtocolNumber, fwd.HandlePacket)
+	link.Stack.SetTransportProtocolHandler(udp.ProtocolNumber, udp.NewForwarder(link.Stack, n.handleUDP).HandlePacket)
 	return n, nil
 }
 
