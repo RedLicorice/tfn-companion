@@ -163,3 +163,25 @@ func TestStopLeaksNothing(t *testing.T) {
 	}
 	goleak.VerifyNone(t, opts)
 }
+
+// Callbacks may call back into the relay (Swift's Closed handler calls Stop).
+func TestCallbacksMayReenter(t *testing.T) {
+	for name, input := range map[string][]byte{
+		"bye":      frame(wire.TypeBye, nil),
+		"protocol": frame(wire.TypeState, nil),
+		"version":  frame(wire.TypeHello, wire.Hello{Version: 9}.Payload()),
+	} {
+		var r *Relay
+		done := make(chan struct{})
+		r = newRelay(t, Config{
+			OnWake:   func() { r.Next(244) },
+			OnClosed: func(string) { r.Stop(); r.Receive(nil) },
+		})
+		go func() { r.Receive(input); r.Stop(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: deadlock when callbacks re-enter the relay", name)
+		}
+	}
+}

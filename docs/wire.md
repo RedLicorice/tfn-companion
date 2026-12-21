@@ -30,7 +30,7 @@ Rules:
 - HELLO is the first frame each way after the phone subscribes to `tx`. IP frames received before the peer's
   HELLO are dropped. A HELLO with another version: answer BYE and stop.
 - A frame longer than its maximum, or a HELLO/STATE that does not parse, is a protocol error: send BYE and stop.
-- Unknown types are skipped (forward compatibility).
+- Unknown types are skipped (forward compatibility); their payload is at most 255 bytes like every control frame.
 - BYE: the sender stops the relay. The receiver stops without answering.
 
 ## Link

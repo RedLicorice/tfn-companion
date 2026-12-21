@@ -7,7 +7,7 @@ import "net/netip"
 type Class int
 
 const (
-	Blocked Class = iota // never reachable: the phone itself, multicast, the link subnet, non-IPv4
+	Blocked Class = iota // never reachable: the phone itself, multicast, reserved, the link subnet, non-IPv4
 	Internet
 	LAN
 	VPN
@@ -32,10 +32,11 @@ type Policy struct {
 }
 
 var (
-	linkNet   = netip.MustParsePrefix("10.77.0.0/30")
-	broadcast = netip.MustParseAddr("255.255.255.255")
-	tailnet   = netip.MustParsePrefix("100.64.0.0/10")
-	lanNets   = []netip.Prefix{
+	linkNet  = netip.MustParsePrefix("10.77.0.0/30")
+	thisNet  = netip.MustParsePrefix("0.0.0.0/8")   // "this network": some stacks route it to the host itself
+	reserved = netip.MustParsePrefix("240.0.0.0/4") // reserved and the limited broadcast
+	tailnet  = netip.MustParsePrefix("100.64.0.0/10")
+	lanNets  = []netip.Prefix{
 		netip.MustParsePrefix("10.0.0.0/8"),
 		netip.MustParsePrefix("172.16.0.0/12"),
 		netip.MustParsePrefix("192.168.0.0/16"),
@@ -46,7 +47,7 @@ var (
 // Classify returns the class of a.
 func (p Policy) Classify(a netip.Addr) Class {
 	a = a.Unmap()
-	if !a.Is4() || a.IsLoopback() || a.IsUnspecified() || a.IsMulticast() || a == broadcast || linkNet.Contains(a) {
+	if !a.Is4() || a.IsLoopback() || a.IsMulticast() || thisNet.Contains(a) || reserved.Contains(a) || linkNet.Contains(a) {
 		return Blocked
 	}
 	if tailnet.Contains(a) {

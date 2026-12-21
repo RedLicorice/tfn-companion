@@ -14,6 +14,8 @@ func TestClassify(t *testing.T) {
 	}{
 		{Policy{}, "127.0.0.1", Blocked},
 		{Policy{}, "0.0.0.0", Blocked},
+		{Policy{}, "0.1.2.3", Blocked},
+		{Policy{}, "240.0.0.1", Blocked},
 		{Policy{}, "224.0.0.251", Blocked},
 		{Policy{}, "255.255.255.255", Blocked},
 		{Policy{}, "10.77.0.1", Blocked},

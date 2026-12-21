@@ -23,22 +23,20 @@ type Relay struct {
 	cfg Config
 	ns  *netStack
 
-	mu     sync.Mutex // guards q and closed
+	mu     sync.Mutex // guards q and closed; never held while calling back
 	q      queue
 	closed bool
 
 	recvMu    sync.Mutex // serializes Receive: one decoder, one stream
 	dec       wire.Decoder
 	peerHello bool
-
-	closeOnce sync.Once
 }
 
 // New creates a stopped relay; call Start to send HELLO.
 func New(cfg Config) (*Relay, error) {
 	cfg = cfg.withDefaults()
 	r := &Relay{cfg: cfg, q: queue{cap: cfg.QueueBytes}}
-	ns, err := newNetStack(cfg, func(pkt []byte) { r.push(wire.Frame{Type: wire.TypeIP, Payload: pkt}, false) })
+	ns, err := newNetStack(cfg, func(pkt []byte) { r.push(wire.Frame{Type: wire.TypeIP, Payload: pkt}) })
 	if err != nil {
 		return nil, err
 	}
@@ -46,10 +44,10 @@ func New(cfg Config) (*Relay, error) {
 	return r, nil
 }
 
-// push queues f and fires OnWake when the queue was empty. After close only a final BYE passes.
-func (r *Relay) push(f wire.Frame, final bool) {
+// push queues f and fires OnWake when the queue was empty. Nothing passes after close.
+func (r *Relay) push(f wire.Frame) {
 	r.mu.Lock()
-	if r.closed && !final {
+	if r.closed {
 		r.mu.Unlock()
 		return
 	}
@@ -63,7 +61,7 @@ func (r *Relay) push(f wire.Frame, final bool) {
 
 // Start queues this side's HELLO.
 func (r *Relay) Start() {
-	r.push(wire.Frame{Type: wire.TypeHello, Payload: wire.Hello{Version: wire.Version}.Payload()}, false)
+	r.push(wire.Frame{Type: wire.TypeHello, Payload: wire.Hello{Version: wire.Version}.Payload()})
 }
 
 // Next returns up to max bytes to write to BLE NET rx, or nil when nothing is queued.
@@ -75,25 +73,34 @@ func (r *Relay) Next(max int) []byte {
 
 // Receive consumes bytes from BLE NET tx notifications.
 func (r *Relay) Receive(p []byte) error {
-	r.recvMu.Lock()
-	defer r.recvMu.Unlock()
-	r.mu.Lock()
-	closed := r.closed
-	r.mu.Unlock()
-	if closed {
-		return ErrClosed
+	reason, err := r.decode(p)
+	if reason != "" {
+		r.shutdown(reason, reason != "bye") // outside recvMu: callbacks may re-enter
 	}
-	err := r.dec.Write(p, r.handle)
-	switch {
-	case err == nil, errors.Is(err, errStop):
-		return nil
-	default:
-		r.shutdown("protocol", true)
-		return err
-	}
+	return err
 }
 
-func (r *Relay) handle(f wire.Frame) error {
+// decode runs the frames of p and returns the reason to close, if any.
+func (r *Relay) decode(p []byte) (closeReason string, err error) {
+	r.recvMu.Lock()
+	defer r.recvMu.Unlock()
+	if r.isClosed() {
+		return "", ErrClosed
+	}
+	err = r.dec.Write(p, func(f wire.Frame) error { return r.handle(f, &closeReason) })
+	switch {
+	case closeReason != "":
+		return closeReason, nil
+	case err != nil && !errors.Is(err, errStop):
+		return "protocol", err
+	}
+	return "", nil
+}
+
+func (r *Relay) handle(f wire.Frame, closeReason *string) error {
+	if r.isClosed() { // Stop ran meanwhile: nothing more reaches the stack or the platform
+		return errStop
+	}
 	switch f.Type {
 	case wire.TypeHello:
 		h, err := wire.ParseHello(f.Payload)
@@ -101,7 +108,7 @@ func (r *Relay) handle(f wire.Frame) error {
 			return err
 		}
 		if h.Version != wire.Version {
-			r.shutdown("version", true)
+			*closeReason = "version"
 			return errStop
 		}
 		r.peerHello = true
@@ -110,7 +117,7 @@ func (r *Relay) handle(f wire.Frame) error {
 			r.ns.inject(f.Payload)
 		}
 	case wire.TypeBye:
-		r.shutdown("bye", false)
+		*closeReason = "bye"
 		return errStop
 	case wire.TypeState:
 		s, err := wire.ParseState(f.Payload)
@@ -122,20 +129,34 @@ func (r *Relay) handle(f wire.Frame) error {
 	return nil // unknown types: skipped
 }
 
+func (r *Relay) isClosed() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.closed
+}
+
 // Stop queues BYE as the last frame, ends every flow and the netstack.
 func (r *Relay) Stop() { r.shutdown("stopped", true) }
 
+// shutdown closes once. No lock is held while it calls back (OnWake, OnClosed), so callbacks may
+// call Stop, Next or Receive.
 func (r *Relay) shutdown(reason string, bye bool) {
-	r.closeOnce.Do(func() {
-		r.mu.Lock()
-		r.closed = true
+	r.mu.Lock()
+	if r.closed {
 		r.mu.Unlock()
-		if bye {
-			r.push(wire.Frame{Type: wire.TypeBye}, true)
-		}
-		r.ns.close()
-		r.cfg.OnClosed(reason)
-	})
+		return
+	}
+	r.closed = true
+	wasEmpty := r.q.empty()
+	if bye {
+		r.q.push(wire.Frame{Type: wire.TypeBye})
+	}
+	r.mu.Unlock()
+	if bye && wasEmpty {
+		r.cfg.OnWake()
+	}
+	r.ns.close()
+	r.cfg.OnClosed(reason)
 }
 
 // SetPolicy replaces the reach policy for new flows.
