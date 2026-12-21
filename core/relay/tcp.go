@@ -19,9 +19,7 @@ func (n *netStack) handleTCP(req *tcp.ForwarderRequest) {
 		req.Complete(true)
 		return
 	}
-	n.flows.Add(1)
-	go func() {
-		defer n.flows.Done()
+	ok := n.goFlow(func() {
 		ctx, cancel := context.WithTimeout(n.ctx, n.cfg.DialTimeout)
 		real, err := n.cfg.Dial(ctx, "tcp", dst.String())
 		cancel()
@@ -38,7 +36,10 @@ func (n *netStack) handleTCP(req *tcp.ForwarderRequest) {
 		}
 		req.Complete(false)
 		pipe(n.ctx, gonet.NewTCPConn(&wq, ep), real)
-	}()
+	})
+	if !ok {
+		req.Complete(true)
+	}
 }
 
 // pipe copies both ways until both directions end or ctx is cancelled, then closes both.

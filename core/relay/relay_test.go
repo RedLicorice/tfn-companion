@@ -38,7 +38,9 @@ func newRelay(t *testing.T, cfg Config) *Relay {
 	return r
 }
 
-func frame(typ uint8, payload []byte) []byte { return wire.Append(nil, wire.Frame{Type: typ, Payload: payload}) }
+func frame(typ uint8, payload []byte) []byte {
+	return wire.Append(nil, wire.Frame{Type: typ, Payload: payload})
+}
 
 func TestHandshake(t *testing.T) {
 	var mu sync.Mutex

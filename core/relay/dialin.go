@@ -26,9 +26,7 @@ func (n *netStack) serveProxy(ln net.Listener, port uint16) error {
 		if err != nil {
 			return err
 		}
-		n.flows.Add(1)
-		go func() {
-			defer n.flows.Done()
+		ok := n.goFlow(func() {
 			ctx, cancel := context.WithTimeout(n.ctx, n.cfg.DialTimeout)
 			pc, err := n.dialPebble(ctx, port)
 			cancel()
@@ -37,6 +35,9 @@ func (n *netStack) serveProxy(ln net.Listener, port uint16) error {
 				return
 			}
 			pipe(n.ctx, c, pc)
-		}()
+		})
+		if !ok {
+			c.Close()
+		}
 	}
 }

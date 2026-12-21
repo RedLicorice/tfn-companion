@@ -27,9 +27,7 @@ func (n *netStack) handleUDP(req *udp.ForwarderRequest) bool {
 		return true
 	}
 	pc := gonet.NewUDPConn(&wq, ep)
-	n.flows.Add(1)
-	go func() {
-		defer n.flows.Done()
+	ok := n.goFlow(func() {
 		if isDNS {
 			n.serveDNS(pc)
 			return
@@ -42,7 +40,10 @@ func (n *netStack) handleUDP(req *udp.ForwarderRequest) bool {
 			return
 		}
 		pipeUDP(n.ctx, pc, real, n.cfg.UDPIdle)
-	}()
+	})
+	if !ok {
+		pc.Close()
+	}
 	return true
 }
 

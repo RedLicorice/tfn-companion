@@ -24,7 +24,10 @@ type netStack struct {
 	policy atomic.Pointer[policy.Policy]
 	ctx    context.Context
 	cancel context.CancelFunc
-	flows  sync.WaitGroup
+
+	mu      sync.Mutex // guards closing against flows.Add
+	closing bool
+	flows   sync.WaitGroup
 }
 
 // newNetStack starts the netstack; out receives every packet for the pebble.
@@ -47,8 +50,26 @@ func (n *netStack) inject(pkt []byte) { n.link.Inject(pkt) }
 // allowed applies the current reach policy.
 func (n *netStack) allowed(a netip.Addr) bool { return n.policy.Load().Allowed(a) }
 
+// goFlow runs f as a tracked flow goroutine; false once closing (f does not run).
+func (n *netStack) goFlow(f func()) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.closing {
+		return false
+	}
+	n.flows.Add(1)
+	go func() {
+		defer n.flows.Done()
+		f()
+	}()
+	return true
+}
+
 // close ends every flow and the stack.
 func (n *netStack) close() {
+	n.mu.Lock()
+	n.closing = true
+	n.mu.Unlock()
 	n.cancel()
 	n.flows.Wait()
 	n.link.Close()
