@@ -23,6 +23,7 @@ final class FakeCore: RelayCore {
   var received: [Data] = []
   var started = false
   var stopped = false
+  var applied: [StoredSettings] = []
 
   init(events: RelayCoreEvents) { self.events = events }
 
@@ -35,6 +36,8 @@ final class FakeCore: RelayCore {
     return chunk
   }
   func stop() { stopped = true }
+  func apply(_ settings: StoredSettings) throws { applied.append(settings) }
+  func proxyPort() throws -> Int { 8080 }
 }
 
 final class SessionRecorder: RelaySessionDelegate {
@@ -175,6 +178,18 @@ final class RelaySessionTests: XCTestCase {
     XCTAssertTrue(recorder.closedReasons.isEmpty)
   }
 
+  func testNewRelayGetsSettings() {
+    var s = StoredSettings()
+    s.lan = false
+    onQueue { session.settings = s }
+    onQueue { session.onSubscribed() }
+    XCTAssertEqual(cores[0].applied.last, s)
+
+    s.vpn = false
+    onQueue { session.settings = s }
+    XCTAssertEqual(cores[0].applied.last, s, "a change reaches the running relay")
+  }
+
   func testStatePassesThrough() {
     onQueue { session.onSubscribed() }
     cores[0].events.state(wifiIP: true, appID: "MINERVA")
@@ -182,6 +197,104 @@ final class RelaySessionTests: XCTestCase {
     XCTAssertEqual(recorder.pebbleStates.count, 1)
     XCTAssertEqual(recorder.pebbleStates.first?.0, true)
     XCTAssertEqual(recorder.pebbleStates.first?.1, "MINERVA")
+  }
+}
+
+final class SettingsTests: XCTestCase {
+  private var defaults: UserDefaults!
+
+  override func setUp() {
+    defaults = UserDefaults(suiteName: "SettingsTests")
+    defaults.removePersistentDomain(forName: "SettingsTests")
+  }
+
+  func testDefaults() {
+    let v = SettingsStore(defaults: defaults).value
+    XCTAssertTrue(v.relayEnabled)
+    XCTAssertTrue(v.internet && v.lan && v.vpn)
+    XCTAssertEqual(v.vpnPrefixes, "")
+    XCTAssertFalse(v.stayLive)
+  }
+
+  func testBadPrefixKeepsOld() throws {
+    let store = SettingsStore(defaults: defaults)
+    var s = StoredSettings()
+    s.vpnPrefixes = "10.8.0.0/24"
+    try store.save(s)
+    s.vpnPrefixes = "10.8.0.0/24,x"
+    XCTAssertThrowsError(try store.save(s)) { error in
+      guard case SettingsError.vpnPrefixes = error else { return XCTFail("wrong error \(error)") }
+    }
+    XCTAssertEqual(store.value.vpnPrefixes, "10.8.0.0/24")
+    XCTAssertEqual(SettingsStore(defaults: defaults).value.vpnPrefixes, "10.8.0.0/24")
+  }
+
+  func testPrefixRules() {
+    XCTAssertNil(SettingsStore.prefixError(""))
+    XCTAssertNil(SettingsStore.prefixError(" 10.8.0.0/24 , 100.64.0.0/10"))
+    XCTAssertNotNil(SettingsStore.prefixError("10.8.0.0"))
+    XCTAssertNotNil(SettingsStore.prefixError("10.8.0.0/33"))
+    XCTAssertNotNil(SettingsStore.prefixError("10.8.0.256/24"))
+    XCTAssertNotNil(SettingsStore.prefixError("fd00::/8"))
+  }
+
+  func testRoundTrip() throws {
+    var s = StoredSettings()
+    s.relayEnabled = false
+    s.lan = false
+    s.stayLive = true
+    s.vpnPrefixes = "10.8.0.0/24"
+    try SettingsStore(defaults: defaults).save(s)
+    XCTAssertEqual(SettingsStore(defaults: defaults).value, s)
+  }
+}
+
+final class StatusHubTests: XCTestCase {
+  private let queue = DispatchQueue(label: "test.hub")
+  private var sent: [LinkStatus] = []
+  private var hub: StatusHub!
+
+  override func setUp() {
+    sent = []
+    hub = StatusHub(queue: queue, counterDelay: 0.05)
+    queue.sync { hub.sink = { [unowned self] in self.sent.append($0) } }
+  }
+
+  func testStateSentAtOnce() {
+    queue.sync { hub.update { $0.pebble = .relaying } }
+    XCTAssertEqual(sent.count, 1)
+    XCTAssertEqual(sent.last?.pebble, .relaying)
+  }
+
+  func testUnchangedStateNotSent() {
+    queue.sync {
+      hub.update { $0.pebble = .relaying }
+      hub.update { $0.pebble = .relaying }
+    }
+    XCTAssertEqual(sent.count, 1)
+  }
+
+  func testCountersCoalesced() {
+    queue.sync {
+      for i in 1...10 { hub.counters(bytesIn: i, bytesOut: 2 * i) }
+    }
+    XCTAssertEqual(sent.count, 0)
+    let done = expectation(description: "coalesced send")
+    queue.asyncAfter(deadline: .now() + 0.2) { done.fulfill() }
+    wait(for: [done], timeout: 2)
+    queue.sync {}
+    XCTAssertEqual(sent.count, 1)
+    XCTAssertEqual(sent.last?.bytesIn, 10)
+    XCTAssertEqual(sent.last?.bytesOut, 20)
+  }
+
+  func testNothingSentWithoutListener() {
+    queue.sync {
+      hub.sink = nil
+      hub.update { $0.pebble = .connected }
+    }
+    XCTAssertTrue(sent.isEmpty)
+    XCTAssertEqual(queue.sync { hub.status.pebble }, .connected)
   }
 }
 
