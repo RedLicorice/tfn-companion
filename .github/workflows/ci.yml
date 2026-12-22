@@ -37,6 +37,11 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - name: Generated pigeon code is up to date
+        working-directory: packages/tfn_link
+        run: |
+          dart run pigeon --input pigeon/link.dart
+          git diff --exit-code
 
   ios:
     # macOS minutes only for main, tags and manual runs.
@@ -54,8 +59,9 @@ jobs:
         run: |
           go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
           gomobile init
-          gomobile bind -target=ios -o build/TfnCore.xcframework ./mobile
-          cd build && zip -qry TfnCore.xcframework.zip TfnCore.xcframework
+          out=../packages/tfn_link/ios/tfn_link/TfnCore.xcframework
+          gomobile bind -target=ios -o "$out" ./mobile
+          mkdir -p build && (cd "$(dirname "$out")" && zip -qry "$OLDPWD/build/TfnCore.xcframework.zip" TfnCore.xcframework)
       - uses: actions/upload-artifact@v4
         with:
           name: TfnCore.xcframework
