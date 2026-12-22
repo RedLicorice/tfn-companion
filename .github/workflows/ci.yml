@@ -71,6 +71,11 @@ jobs:
           flutter-version: 3.50.4
           channel: stable
           cache: true
+      - name: Native tests (simulator)
+        run: |
+          flutter build ios --config-only --debug --simulator
+          sim=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test -quiet -workspace ios/Runner.xcworkspace -scheme Runner -destination "platform=iOS Simulator,id=$sim"
       - run: flutter build ios --release --no-codesign
       - name: Package unsigned ipa
         run: |

@@ -3,8 +3,10 @@ description: "Native Bluetooth link and relay of TFN Companion."
 version: 0.0.1
 publish_to: none
 
+resolution: workspace
+
 environment:
-  sdk: ^3.14.4
+  sdk: ^3.12.0
   flutter: '>=3.3.0'
 
 dependencies:
