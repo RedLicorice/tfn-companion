@@ -35,6 +35,8 @@ final class Central: NSObject, BleWriter {
   private var rx: CBCharacteristic?
   private var tx: CBCharacteristic?
   private var enabled = true
+  /// A live subscription is being turned off to start over clean (see `subscribe`).
+  private var resubscribing = false
 
   init(queue: DispatchQueue, defaults: UserDefaults, makeCore: @escaping RelaySession.CoreFactory) {
     self.queue = queue
@@ -143,7 +145,10 @@ final class Central: NSObject, BleWriter {
   private func subscribe(_ p: CBPeripheral) {
     guard enabled, let tx else { return }
     if tx.isNotifying {
-      session.onSubscribed()  // restored with the subscription alive: a fresh HELLO restarts the relay
+      // Restored with the subscription alive: notifications already in flight could start mid-frame in a new
+      // relay's decoder, so cycle the subscription; the pebble restarts its side and both send HELLO.
+      resubscribing = true
+      p.setNotifyValue(false, for: tx)
     } else {
       p.setNotifyValue(true, for: tx)
     }
@@ -231,8 +236,13 @@ extension Central: CBPeripheralDelegate {
 
   func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
     delegate?.centralEvent()
-    guard c.uuid == Self.txUUID, error == nil, c.isNotifying, enabled else { return }
-    session.onSubscribed()
+    guard c.uuid == Self.txUUID, error == nil, enabled else { return }
+    if c.isNotifying {
+      session.onSubscribed()
+    } else if resubscribing {
+      resubscribing = false
+      p.setNotifyValue(true, for: c)
+    }
   }
 
   func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
