@@ -41,8 +41,15 @@ class FakeLinkHostApi implements LinkHostApi {
   /// When set, setSettings fails with this error code.
   String? failWith;
 
+  /// When set, status() answers only when this completes.
+  Completer<void>? statusGate;
+
   @override
-  Future<LinkStatus> status() async => current;
+  Future<LinkStatus> status() async {
+    final snapshot = current;
+    await statusGate?.future;
+    return snapshot;
+  }
 
   @override
   Future<LinkSettings> settings() async => stored;

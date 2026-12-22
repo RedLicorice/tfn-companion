@@ -47,6 +47,22 @@ void main() {
     expect(find.text('Relaying'), findsOneWidget);
   });
 
+  testWidgets('an event during the first status call is not lost', (tester) async {
+    final api = FakeLinkHostApi()..statusGate = Completer<void>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: fakeLink(api, events),
+        child: const MaterialApp(home: PebbleScreen()),
+      ),
+    );
+    await tester.pump();
+    events.add(linkStatus(pebble: PebbleState.relaying));
+    await tester.pump();
+    api.statusGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Relaying'), findsOneWidget);
+  });
+
   testWidgets('toggling LAN saves settings', (tester) async {
     final api = FakeLinkHostApi(initial: linkStatus(pebble: PebbleState.relaying));
     await pumpScreen(tester, api);

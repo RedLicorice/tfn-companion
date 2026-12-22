@@ -25,11 +25,31 @@ class _LinkEvents implements LinkEventsApi {
   void onStatus(LinkStatus status) => controller.add(status);
 }
 
-/// The current link status: the native snapshot, then each pushed change.
-final linkStatusProvider = StreamProvider<LinkStatus>((ref) async* {
-  final events = ref.watch(linkEventsProvider);
-  yield await ref.watch(linkHostApiProvider).status();
-  yield* events;
+/// The current link status: each pushed change, and the native snapshot unless a change came first. Events are
+/// listened to before the snapshot is asked for, so none is lost in between.
+final linkStatusProvider = StreamProvider<LinkStatus>((ref) {
+  final out = StreamController<LinkStatus>();
+  var pushed = false;
+  final sub = ref.watch(linkEventsProvider).listen((s) {
+    pushed = true;
+    out.add(s);
+  });
+  ref
+      .watch(linkHostApiProvider)
+      .status()
+      .then(
+        (s) {
+          if (!pushed && !out.isClosed) out.add(s);
+        },
+        onError: (Object e, StackTrace st) {
+          if (!out.isClosed) out.addError(e, st);
+        },
+      );
+  ref.onDispose(() {
+    sub.cancel();
+    out.close();
+  });
+  return out.stream;
 });
 
 final linkSettingsProvider = AsyncNotifierProvider<LinkSettingsNotifier, LinkSettings>(LinkSettingsNotifier.new);

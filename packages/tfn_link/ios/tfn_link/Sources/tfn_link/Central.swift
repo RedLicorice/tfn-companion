@@ -100,8 +100,10 @@ final class Central: NSObject, BleWriter {
       use(known)
     } else if let connected = manager.retrieveConnectedPeripherals(withServices: [Self.service]).first {
       use(connected)
-    } else if !manager.isScanning {
-      manager.scanForPeripherals(withServices: [Self.service], options: nil)
+    } else {
+      // The pebble does not advertise BLE NET, so a scan would never find it: wait for iOS to connect it (the
+      // iPhone link) and hear about it through a connection event.
+      manager.registerForConnectionEvents(options: [.serviceUUIDs: [Self.service]])
       delegate?.central(pebble: .none)
     }
   }
@@ -112,19 +114,11 @@ final class Central: NSObject, BleWriter {
     defaults.set(p.identifier.uuidString, forKey: Self.pebbleKey)
     if p.state == .connected {
       delegate?.central(pebble: .connected)
-      discover(p)
+      p.discoverServices([Self.service])
     } else {
       delegate?.central(pebble: .connecting)
       // A pending connection: iOS completes it whenever the pebble is in range, with no timeout.
       manager?.connect(p, options: nil)
-    }
-  }
-
-  private func discover(_ p: CBPeripheral) {
-    if let service = p.services?.first(where: { $0.uuid == Self.service }) {
-      discoverCharacteristics(p, service)
-    } else {
-      p.discoverServices([Self.service])
     }
   }
 
@@ -158,6 +152,7 @@ final class Central: NSObject, BleWriter {
     session.onDisconnected()
     rx = nil
     tx = nil
+    resubscribing = false
   }
 }
 
@@ -190,18 +185,19 @@ extension Central: CBCentralManagerDelegate {
     // find() runs at poweredOn and picks up the restored peripheral.
   }
 
-  func centralManager(
-    _ central: CBCentralManager, didDiscover p: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber
-  ) {
-    delegate?.centralEvent()
-    central.stopScan()
-    use(p)
-  }
-
   func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
     delegate?.centralEvent()
     delegate?.central(pebble: .connected)
-    discover(p)
+    // Always ask: objects cached from an older connection may be stale (iOS answers from its cache, cheaply).
+    p.discoverServices([Self.service])
+  }
+
+  func centralManager(
+    _ central: CBCentralManager, connectionEventDidOccur event: CBConnectionEvent, for p: CBPeripheral
+  ) {
+    delegate?.centralEvent()
+    guard event == .peerConnected, peripheral == nil, enabled else { return }
+    use(p)
   }
 
   func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
@@ -236,7 +232,13 @@ extension Central: CBPeripheralDelegate {
 
   func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
     delegate?.centralEvent()
-    guard c.uuid == Self.txUUID, error == nil, enabled else { return }
+    guard c.uuid == Self.txUUID, enabled else { return }
+    if error != nil {
+      // Refused (e.g. not the bonded iPhone on an encrypted link): say so instead of looking connected forever.
+      resubscribing = false
+      delegate?.centralClosed(reason: "subscribe")
+      return
+    }
     if c.isNotifying {
       session.onSubscribed()
     } else if resubscribing {
@@ -260,6 +262,7 @@ extension Central: CBPeripheralDelegate {
     // The firmware option was turned off or on: drop the relay and look for BLE NET again.
     guard invalidatedServices.contains(where: { $0.uuid == Self.service }) || rx == nil else { return }
     lost()
+    delegate?.central(pebble: .connected)
     p.discoverServices([Self.service])
   }
 }

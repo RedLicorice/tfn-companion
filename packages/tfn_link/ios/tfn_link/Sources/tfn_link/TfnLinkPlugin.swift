@@ -3,19 +3,31 @@ import UIKit
 
 /// Binds the pigeon API to `TfnLink.shared` for one Flutter engine.
 public class TfnLinkPlugin: NSObject, FlutterPlugin, LinkHostApi {
+  private var delivery: Task<Void, Never>?
+
   public static func register(with registrar: FlutterPluginRegistrar) {
     let plugin = TfnLinkPlugin()
-    let events = LinkEventsApi(binaryMessenger: registrar.messenger())
     LinkHostApiSetup.setUp(binaryMessenger: registrar.messenger(), api: plugin)
     registrar.publish(plugin)
     TfnLink.shared.activate()
-    TfnLink.shared.attach { status in
-      Task { @MainActor in try? await events.onStatus(status: status) }
+    plugin.startDelivery(LinkEventsApi(binaryMessenger: registrar.messenger()))
+  }
+
+  /// Statuses are whole snapshots: one task sends them in order, and only the newest waits while one is in flight.
+  private func startDelivery(_ events: LinkEventsApi) {
+    let (stream, continuation) = AsyncStream.makeStream(of: LinkStatus.self, bufferingPolicy: .bufferingNewest(1))
+    TfnLink.shared.attach { continuation.yield($0) }
+    delivery = Task { @MainActor in
+      for await status in stream {
+        try? await events.onStatus(status: status)
+      }
     }
   }
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
     TfnLink.shared.detach()
+    delivery?.cancel()
+    delivery = nil
   }
 
   func status() throws -> LinkStatus { TfnLink.shared.status }

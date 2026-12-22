@@ -20,15 +20,17 @@ public final class TfnLink {
 
   /// Starts the link. Call once at launch, before the UI; later calls do nothing.
   public func activate() {
-    queue.sync {
-      guard central == nil else { return }
+    let first: Bool = queue.sync {
+      guard central == nil else { return false }
       store = SettingsStore(defaults: .standard)
       let central = Central(queue: queue, defaults: .standard) { try GoRelay(events: $0) }
       central.delegate = self
       central.session.settings = store.value
       self.central = central
       central.start(enabled: store.value.relayEnabled)
+      return true
     }
+    guard first else { return }
     // Stay live may only start in the foreground: retry each time the app comes forward.
     foreground = NotificationCenter.default.addObserver(
       forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil
@@ -68,11 +70,15 @@ public final class TfnLink {
 
   // MARK: Private
 
+  /// Stay live while a pebble is known (also while it reconnects: iOS would refuse to restart the audio from the
+  /// background) and the user asked for it or MINERVA is open.
+  static func liveWanted(pebble: PebbleState, appId: String, stayLive: Bool) -> Bool {
+    pebble != .none && (stayLive || appId == "MINERVA")
+  }
+
   private func updateLive() {
     let s = hub.status
-    let linked = s.pebble == .connected || s.pebble == .relaying
-    let wanted = linked && (store.value.stayLive || s.appId == "MINERVA")
-    let running = live.set(wanted: wanted)
+    let running = live.set(wanted: Self.liveWanted(pebble: s.pebble, appId: s.appId, stayLive: store.value.stayLive))
     hub.update { $0.live = running }
   }
 }

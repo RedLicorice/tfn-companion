@@ -1,4 +1,5 @@
 import Foundation
+import TfnCore
 
 /// The link's settings, saved in `UserDefaults` so background relaunches use them without the UI.
 struct StoredSettings: Codable, Equatable {
@@ -34,18 +35,11 @@ final class SettingsStore {
     value = s
   }
 
-  /// Why csv is not a list of IPv4 CIDRs, nil when it is (the same rule as the Go core's SetVPNPrefixes).
+  /// Why csv is not a list of IPv4 CIDRs, nil when it is: the Go core's own rule (`ValidatePrefixes`).
   static func prefixError(_ csv: String) -> String? {
-    for item in csv.split(separator: ",") {
-      let prefix = item.trimmingCharacters(in: .whitespaces)
-      if prefix.isEmpty { continue }
-      let parts = prefix.split(separator: "/", omittingEmptySubsequences: false)
-      let octets = parts.first?.split(separator: ".", omittingEmptySubsequences: false) ?? []
-      guard parts.count == 2, let bits = Int(parts[1]), (0...32).contains(bits), octets.count == 4,
-        octets.allSatisfy({ $0.count <= 3 && UInt8($0) != nil })
-      else { return "\(prefix) is not an IPv4 prefix like 10.8.0.0/24" }
-    }
-    return nil
+    var error: NSError?
+    if TfncoreValidatePrefixes(csv, &error) { return nil }
+    return error?.localizedDescription ?? "\(csv) is not a list of IPv4 prefixes like 10.8.0.0/24"
   }
 }
 
