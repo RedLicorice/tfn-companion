@@ -236,6 +236,10 @@ final class SettingsTests: XCTestCase {
     XCTAssertNotNil(SettingsStore.prefixError("10.8.0.0/33"))
     XCTAssertNotNil(SettingsStore.prefixError("10.8.0.256/24"))
     XCTAssertNotNil(SettingsStore.prefixError("fd00::/8"))
+    // The Go core's rule: what it would refuse is refused here.
+    XCTAssertNotNil(SettingsStore.prefixError("010.0.0.0/8"))
+    XCTAssertNotNil(SettingsStore.prefixError("10.0.0.0/08"))
+    XCTAssertNotNil(SettingsStore.prefixError("+10.0.0.0/8"))
   }
 
   func testRoundTrip() throws {
@@ -295,6 +299,20 @@ final class StatusHubTests: XCTestCase {
     }
     XCTAssertTrue(sent.isEmpty)
     XCTAssertEqual(queue.sync { hub.status.pebble }, .connected)
+  }
+}
+
+final class LiveRuleTests: XCTestCase {
+  func testStayLiveSurvivesReconnect() {
+    XCTAssertTrue(TfnLink.liveWanted(pebble: .connecting, appId: "", stayLive: true))
+    XCTAssertTrue(TfnLink.liveWanted(pebble: .connecting, appId: "MINERVA", stayLive: false))
+  }
+
+  func testLiveRule() {
+    XCTAssertTrue(TfnLink.liveWanted(pebble: .relaying, appId: "MINERVA", stayLive: false))
+    XCTAssertTrue(TfnLink.liveWanted(pebble: .connected, appId: "", stayLive: true))
+    XCTAssertFalse(TfnLink.liveWanted(pebble: .relaying, appId: "WEATHER", stayLive: false))
+    XCTAssertFalse(TfnLink.liveWanted(pebble: PebbleState.none, appId: "", stayLive: true))
   }
 }
 

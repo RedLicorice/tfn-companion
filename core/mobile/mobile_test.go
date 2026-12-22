@@ -54,3 +54,23 @@ func TestProxyPortStable(t *testing.T) {
 	}
 	c.Close()
 }
+
+func TestValidatePrefixes(t *testing.T) {
+	for _, ok := range []string{"", " 10.8.0.0/24 , 100.64.0.0/10", "10.8.0.0/24,"} {
+		if err := ValidatePrefixes(ok); err != nil {
+			t.Errorf("%q refused: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"10.8.0.0", "10.8.0.0/33", "10.8.0.256/24", "010.0.0.0/8", "10.0.0.0/08", "+10.0.0.0/8", "fd00::/8", "x"} {
+		if err := ValidatePrefixes(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func TestSetVPNPrefixesRejectsIPv6(t *testing.T) {
+	r := newTestRelay(t)
+	if err := r.SetVPNPrefixes("fd00::/8"); err == nil {
+		t.Fatal("IPv6 prefix accepted: the relay is IPv4 only")
+	}
+}
