@@ -1,10 +1,21 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tfn_link/tfn_link.dart';
 import 'package:tfncompanion/main.dart';
+
+import 'fake_link.dart';
 
 void main() {
   testWidgets('app shows its title', (tester) async {
-    await tester.pumpWidget(const TfnCompanionApp());
+    final events = StreamController<LinkStatus>.broadcast();
+    addTearDown(events.close);
+    await tester.pumpWidget(
+      ProviderScope(overrides: fakeLink(FakeLinkHostApi(), events), child: const TfnCompanionApp()),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('TFN Companion'), findsOneWidget);
     final ctx = tester.element(find.text('TFN Companion'));
     expect(Theme.of(ctx).brightness, Brightness.dark);

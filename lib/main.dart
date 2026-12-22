@@ -1,6 +1,9 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-void main() => runApp(const TfnCompanionApp());
+import 'link/pebble_screen.dart';
+
+void main() => runApp(const ProviderScope(child: TfnCompanionApp()));
 
 /// The companion app of the TFN OS pebble.
 class TfnCompanionApp extends StatelessWidget {
@@ -14,7 +17,7 @@ class TfnCompanionApp extends StatelessWidget {
       darkTheme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal, brightness: Brightness.dark),
       ),
-      home: const Scaffold(body: Center(child: Text('TFN Companion'))),
+      home: const PebbleScreen(),
     );
   }
 }
