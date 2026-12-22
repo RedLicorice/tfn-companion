@@ -8,3 +8,7 @@ build/
 .flutter-plugins-dependencies
 *.iml
 .idea/
+
+# Agent scratch
+.worktrees/
+.superpowers/
