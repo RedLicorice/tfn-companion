@@ -2,6 +2,7 @@
 package tfncore
 
 import (
+	"fmt"
 	"net"
 	"net/netip"
 	"strings"
@@ -75,8 +76,13 @@ func (m *Relay) SetReach(internet, lan, vpn bool) {
 	m.apply()
 }
 
-// SetVPNPrefixes sets extra VPN prefixes, comma-separated CIDRs ("" for none). On error nothing changes.
-func (m *Relay) SetVPNPrefixes(csv string) error {
+// ValidatePrefixes reports why csv is not a list of IPv4 CIDRs ("" is valid), the rule of SetVPNPrefixes.
+func ValidatePrefixes(csv string) error {
+	_, err := parsePrefixes(csv)
+	return err
+}
+
+func parsePrefixes(csv string) ([]netip.Prefix, error) {
 	var prefixes []netip.Prefix
 	for _, s := range strings.Split(csv, ",") {
 		if s = strings.TrimSpace(s); s == "" {
@@ -84,9 +90,21 @@ func (m *Relay) SetVPNPrefixes(csv string) error {
 		}
 		p, err := netip.ParsePrefix(s)
 		if err != nil {
-			return err
+			return nil, err
+		}
+		if !p.Addr().Is4() {
+			return nil, fmt.Errorf("%s is not an IPv4 prefix", s)
 		}
 		prefixes = append(prefixes, p.Masked())
+	}
+	return prefixes, nil
+}
+
+// SetVPNPrefixes sets extra VPN prefixes, comma-separated IPv4 CIDRs ("" for none). On error nothing changes.
+func (m *Relay) SetVPNPrefixes(csv string) error {
+	prefixes, err := parsePrefixes(csv)
+	if err != nil {
+		return err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()

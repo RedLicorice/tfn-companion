@@ -1,6 +1,6 @@
 # Pebble web API used by the companion
 
-Firmware routes added for the companion (TFN OS branches `feature/ble-net`, `feature/notify-hotspot`). Repo
+Firmware routes added for the companion (notification filter and hotspot merged in TFN OS main; BLE NET in progress). Repo
 convention: `GET`, `?set=1` for changes, JSON answers, behind the web password gate. Errors:
 `{"ok":false,"msg":"..."}`. Older routes: read `tfn-os/main/web_*.c`.
 
@@ -19,3 +19,6 @@ convention: `GET`, `?set=1` for changes, JSON answers, behind the web password g
   `{"ok":true,"on":true,"ssid":"TFN-XXXX","pass":"...","ip":"192.168.4.1"}`
 - `GET /api/hotspot?set=1&on=1` starts it with a fresh 16-character passphrase (same answer shape).
 - `GET /api/hotspot?set=1&on=0` stops it → `{"ok":true,"on":false}`
+- A second `?set=1&on=1` while on returns the same passphrase. Answers carry `Cache-Control: no-store`.
+- A hotspot started by this route stops by itself 10 minutes after its last client leaves.
+- These routes send no `Access-Control-Allow-Origin` header (fine for the app's native HTTP client).
