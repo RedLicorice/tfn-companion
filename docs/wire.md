@@ -8,7 +8,10 @@ The single source both ends follow: the TFN OS firmware (pebble, peripheral) and
 - One system service "BLE NET", present whenever the firmware option is on, independent of the open app.
 - Usable only by the bonded iPhone over an encrypted link (characteristic permissions require encryption).
 - `rx`: write without response, phone to pebble. `tx`: notify, pebble to phone.
-- UUIDs: chosen by the firmware; recorded here once picked.
+- UUIDs (picked by the firmware):
+  - service `e8b80001-4f68-4ef0-85dd-4ab07ad0037c`
+  - `rx` `e8b80002-4f68-4ef0-85dd-4ab07ad0037c`
+  - `tx` `e8b80003-4f68-4ef0-85dd-4ab07ad0037c`
 
 ## Stream and frames
 
