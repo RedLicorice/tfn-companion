@@ -76,7 +76,7 @@ final class RelaySession {
     delegate?.session(state: .connected)
   }
 
-  private func drain() {
+  fileprivate func drain() {
     guard let pump else { return }
     let n = pump.drain()
     if n > 0 {
