@@ -16,6 +16,10 @@ protocol RelayCore: AnyObject {
   /// Up to max bytes of the outbound stream, nil when nothing is queued.
   func next(_ max: Int) -> Data?
   func stop()
+  /// Reach toggles and VPN prefixes.
+  func apply(_ settings: StoredSettings) throws
+  /// A 127.0.0.1 port reaching the pebble's web server.
+  func proxyPort() throws -> Int
 }
 
 /// Events of a relay core. Any thread.

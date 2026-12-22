@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// The pebble link: lives for the whole process, with or without a Flutter engine, so background relaunches
 /// (Bluetooth state restoration) relay without any UI.
@@ -9,9 +10,11 @@ public final class TfnLink {
   let queue = DispatchQueue(label: "io.github.redlicorice.tfncompanion.link")
 
   private var central: Central?
-  private var current = LinkStatus(
-    bt: .unknown, pebble: PebbleState.none, closedReason: nil, wifiIp: false, appId: "", bytesIn: 0, bytesOut: 0,
-    live: false)
+  private var store: SettingsStore!
+  private lazy var hub = StatusHub(queue: queue)
+  private lazy var live = Live(queue: queue)
+  private let grace = BackgroundGrace()
+  private var foreground: NSObjectProtocol?
 
   private init() {}
 
@@ -19,40 +22,89 @@ public final class TfnLink {
   public func activate() {
     queue.sync {
       guard central == nil else { return }
+      store = SettingsStore(defaults: .standard)
       let central = Central(queue: queue, defaults: .standard) { try GoRelay(events: $0) }
       central.delegate = self
+      central.session.settings = store.value
       self.central = central
-      central.start(enabled: true)
+      central.start(enabled: store.value.relayEnabled)
+    }
+    // Stay live may only start in the foreground: retry each time the app comes forward.
+    foreground = NotificationCenter.default.addObserver(
+      forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil
+    ) { [weak self] _ in
+      guard let self else { return }
+      self.queue.async { self.updateLive() }
     }
   }
 
-  var status: LinkStatus { queue.sync { current } }
+  // MARK: For the plugin (any thread)
 
-  var settings: LinkSettings {
-    LinkSettings(relayEnabled: true, internet: true, lan: true, vpn: true, vpnPrefixes: "", stayLive: false)
+  var status: LinkStatus { queue.sync { hub.status } }
+
+  var settings: LinkSettings { queue.sync { store.value.pigeon } }
+
+  func save(_ settings: LinkSettings) throws {
+    try queue.sync {
+      let s = StoredSettings(settings)
+      try store.save(s)
+      central?.session.settings = s
+      central?.setEnabled(s.relayEnabled)
+      updateLive()
+    }
+  }
+
+  func proxyPort() throws -> Int {
+    try queue.sync {
+      guard let central else { throw SessionError.noRelay }
+      return try central.session.proxyPort()
+    }
+  }
+
+  /// Status updates go to sink (called on the link queue) until `detach`.
+  func attach(_ sink: @escaping (LinkStatus) -> Void) { queue.sync { hub.sink = sink } }
+
+  func detach() { queue.sync { hub.sink = nil } }
+
+  // MARK: Private
+
+  private func updateLive() {
+    let s = hub.status
+    let linked = s.pebble == .connected || s.pebble == .relaying
+    let wanted = linked && (store.value.stayLive || s.appId == "MINERVA")
+    let running = live.set(wanted: wanted)
+    hub.update { $0.live = running }
   }
 }
 
 extension TfnLink: CentralDelegate {
-  func central(bt: BtState) { current.bt = bt }
+  func central(bt: BtState) { hub.update { $0.bt = bt } }
 
   func central(pebble: PebbleState) {
-    current.pebble = pebble
-    if pebble == .relaying { current.closedReason = nil }
+    hub.update {
+      $0.pebble = pebble
+      if pebble == .relaying { $0.closedReason = nil }
+      if pebble == .none { $0.appId = "" }
+    }
+    updateLive()
   }
 
   func central(wifiIP: Bool, appID: String) {
-    current.wifiIp = wifiIP
-    current.appId = appID
+    hub.update {
+      $0.wifiIp = wifiIP
+      $0.appId = appID
+    }
+    updateLive()
   }
 
-  func centralClosed(reason: String) { current.closedReason = reason }
+  func centralClosed(reason: String) { hub.update { $0.closedReason = reason } }
 
   func centralTraffic() {
     guard let session = central?.session else { return }
-    current.bytesIn = Int64(session.bytesIn)
-    current.bytesOut = Int64(session.bytesOut)
+    hub.counters(bytesIn: session.bytesIn, bytesOut: session.bytesOut)
   }
 
-  func centralEvent() {}
+  func centralEvent() {
+    DispatchQueue.main.async { [grace] in grace.touch() }
+  }
 }

@@ -18,6 +18,10 @@ final class RelaySession {
   weak var delegate: RelaySessionDelegate?
   private(set) var bytesIn = 0
   private(set) var bytesOut = 0
+  /// Applied to every relay, and to the running one when it changes.
+  var settings = StoredSettings() {
+    didSet { try? core?.apply(settings) }
+  }
 
   private let queue: DispatchQueue
   private let writer: BleWriter
@@ -47,6 +51,7 @@ final class RelaySession {
     }
     self.core = core
     pump = Pump(writer: writer, core: core)
+    try? core.apply(settings)
     core.start()
     delegate?.session(state: .relaying)
     drain()
@@ -74,6 +79,12 @@ final class RelaySession {
     drain()
     release(stopping: false)
     delegate?.session(state: .connected)
+  }
+
+  /// A 127.0.0.1 port reaching the pebble's web server; throws unless relaying.
+  func proxyPort() throws -> Int {
+    guard let core else { throw SessionError.noRelay }
+    return try core.proxyPort()
   }
 
   fileprivate func drain() {
@@ -104,6 +115,10 @@ final class RelaySession {
     delegate?.session(state: .connected)
     delegate?.sessionClosed(reason: reason)
   }
+}
+
+enum SessionError: Error {
+  case noRelay
 }
 
 /// Core events tagged with the relay they belong to.
@@ -141,6 +156,17 @@ final class GoRelay: RelayCore {
   func receive(_ data: Data) throws { try relay.receive(data) }
   func next(_ max: Int) -> Data? { relay.next(max) }
   func stop() { relay.stop() }
+
+  func apply(_ settings: StoredSettings) throws {
+    relay.setReach(settings.internet, lan: settings.lan, vpn: settings.vpn)
+    try relay.setVPNPrefixes(settings.vpnPrefixes)
+  }
+
+  func proxyPort() throws -> Int {
+    var port = 0
+    try relay.proxyPort(&port)
+    return port
+  }
 }
 
 /// Adapts Go's `Link` callbacks (Go goroutines) to `RelayCoreEvents`.
