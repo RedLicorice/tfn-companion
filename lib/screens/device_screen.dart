@@ -1,0 +1,275 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../api/pebble_api.dart';
+import '../devices/devices.dart';
+import 'common.dart';
+import 'devices_screen.dart';
+import 'notifications_screen.dart';
+import 'web_screen.dart';
+
+enum _Action { password, remove }
+
+/// One device: its state, its controls and the sections of its own web pages.
+class DeviceScreen extends ConsumerWidget {
+  const DeviceScreen(this.id, {super.key});
+  final String id;
+
+  Future<void> _menu(BuildContext context, WidgetRef ref, _Action action) async {
+    switch (action) {
+      case _Action.password:
+        await askPassword(context, ref, id);
+      case _Action.remove:
+        final device = ref.read(devicesProvider).value?.where((d) => d.id == id).firstOrNull;
+        if (device == null) return;
+        final yes = await confirm(
+          context,
+          'Remove ${device.name} from this app? It keeps its Bluetooth pairing with the iPhone.',
+          'Remove',
+        );
+        if (!yes || !context.mounted) return;
+        await ref.read(devicesProvider.notifier).remove(device);
+        if (context.mounted) Navigator.pop(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final name = ref.watch(devicesProvider).value?.where((d) => d.id == id).firstOrNull?.name ?? '';
+    final board = ref.watch(boardProvider(id));
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(name),
+        actions: [
+          PopupMenuButton<_Action>(
+            onSelected: (a) => _menu(context, ref, a),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: _Action.password, child: Text('Web password')),
+              PopupMenuItem(value: _Action.remove, child: Text('Remove')),
+            ],
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(routeProvider(id));
+          await ref.read(boardProvider(id).future).then((_) {}, onError: (_) {});
+        },
+        child: switch (board) {
+          AsyncValue(:final value?) => _Body(id, value),
+          AsyncValue(:final error?) => ListView(
+            children: [ErrorPane(error: error, deviceId: id, onRetry: () => ref.invalidate(routeProvider(id)))],
+          ),
+          _ => const Center(child: CircularProgressIndicator()),
+        },
+      ),
+    );
+  }
+}
+
+Future<bool> confirm(BuildContext context, String question, String yes) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: Text(question),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(yes)),
+        ],
+      ),
+    ) ??
+    false;
+
+class _Body extends ConsumerWidget {
+  const _Body(this.id, this.board);
+
+  final String id;
+  final BoardState board;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final info = board.info;
+    final controls = board.controls;
+    final sections = ref.watch(sectionsProvider(id)).value ?? const <Section>[];
+    final known = {
+      for (final d in ref.watch(devicesProvider).value ?? const []) ...[d.wifi, d.address],
+    };
+
+    Future<void> run(Future<BoardControls> Function(PebbleApi api) action) async {
+      try {
+        await ref.read(boardProvider(id).notifier).run(action);
+      } on Exception catch (e) {
+        if (context.mounted) showError(context, e);
+      }
+    }
+
+    Future<void> runAfter(String question, String yes, Future<BoardControls> Function(PebbleApi api) action) async {
+      if (await confirm(context, question, yes)) await run(action);
+    }
+
+    Future<void> openApp() async {
+      final app = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        builder: (context) => ListView(
+          children: [for (final a in controls.apps) ListTile(title: Text(a), onTap: () => Navigator.pop(context, a))],
+        ),
+      );
+      if (app != null) await run((api) => api.openApp(app));
+    }
+
+    return ListView(
+      children: [
+        ListTile(
+          title: Text(info.model),
+          subtitle: Text(
+            [
+              if (info.battery >= 0) 'Battery ${info.battery}%${info.charging ? ', charging' : ''}',
+              'Firmware ${info.firmware}',
+              'Connected over ${board.bluetooth ? 'Bluetooth' : 'the network'}',
+            ].join('\n'),
+          ),
+        ),
+        _Level(
+          icon: Icons.brightness_6,
+          label: 'Brightness',
+          value: controls.brightness,
+          min: BoardControls.minBrightness,
+          max: BoardControls.maxBrightness,
+          onSet: (v) => run((api) => api.setBrightness(v)),
+        ),
+        _Level(
+          icon: controls.muted ? Icons.volume_off : Icons.volume_up,
+          label: 'Volume',
+          value: controls.volume,
+          min: 0,
+          max: BoardControls.maxVolume,
+          onSet: (v) => run((api) => api.setVolume(v)),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              ActionChip(
+                label: Text(controls.screenOn ? 'Screen off' : 'Screen on'),
+                onPressed: () => run((api) => api.setScreen(!controls.screenOn)),
+              ),
+              ActionChip(
+                label: const Text('Find it'),
+                onPressed: () => run((api) async {
+                  await api.locate(5);
+                  return controls;
+                }),
+              ),
+              ActionChip(
+                label: const Text('Restart'),
+                onPressed: () => runAfter('Restart ${info.name}?', 'Restart', (api) => api.restart()),
+              ),
+              ActionChip(
+                label: const Text('Power off'),
+                onPressed: () => runAfter(
+                  'Power off ${info.name}? Only its own button turns it on again.',
+                  'Power off',
+                  (api) => api.powerOff(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.apps),
+          title: const Text('Open an app on the device'),
+          subtitle: Text('Open now: ${controls.app}'),
+          onTap: openApp,
+        ),
+        ListTile(
+          leading: const Icon(Icons.notifications_outlined),
+          title: const Text('iPhone notifications'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => NotificationsScreen(id))),
+        ),
+        const Divider(),
+        for (final s in sections)
+          ListTile(
+            leading: Icon(_icons[s.path] ?? Icons.web),
+            title: Text(s.title),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => WebScreen(deviceId: id, section: s),
+              ),
+            ),
+          ),
+        for (final n in info.neighbours)
+          if (!known.contains(n.ip))
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: Text('Add ${n.name.isEmpty ? n.ip : n.name}'),
+              subtitle: const Text('Another TFN OS device it can see'),
+              onTap: () => showAddDevice(context, ref, address: n.ip),
+            ),
+      ],
+    );
+  }
+
+  static const _icons = {
+    '/files': Icons.folder_outlined,
+    '/': Icons.music_note,
+    '/#midi': Icons.piano,
+    '/walkie': Icons.record_voice_over_outlined,
+    '/apps': Icons.widgets_outlined,
+    '/companions': Icons.devices_other,
+    '/pad': Icons.sports_esports_outlined,
+    '/cam': Icons.photo_camera_outlined,
+    '/vpn': Icons.vpn_key_outlined,
+    '/ha': Icons.home_outlined,
+    '/books': Icons.menu_book,
+    '/chat': Icons.chat_outlined,
+    '/stocks': Icons.show_chart,
+  };
+}
+
+/// A slider that sends its value once, when the finger lifts.
+class _Level extends StatefulWidget {
+  const _Level({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onSet,
+  });
+
+  final IconData icon;
+  final String label;
+  final int value;
+  final int min;
+  final int max;
+  final Future<void> Function(int value) onSet;
+
+  @override
+  State<_Level> createState() => _LevelState();
+}
+
+class _LevelState extends State<_Level> {
+  double? _dragged;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon(widget.icon),
+    title: Text(widget.label),
+    subtitle: Slider(
+      semanticFormatterCallback: (v) => '${widget.label} ${v.round()}',
+      value: (_dragged ?? widget.value.toDouble()).clamp(widget.min.toDouble(), widget.max.toDouble()),
+      min: widget.min.toDouble(),
+      max: widget.max.toDouble(),
+      onChanged: (v) => setState(() => _dragged = v),
+      onChangeEnd: (v) async {
+        await widget.onSet(v.round());
+        if (mounted) setState(() => _dragged = null);
+      },
+    ),
+  );
+}

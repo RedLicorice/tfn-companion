@@ -42,9 +42,11 @@ public class TfnLinkPlugin: NSObject, FlutterPlugin, LinkHostApi {
     }
   }
 
-  func proxyPort() throws -> Int64 {
+  func forget(id: String) throws { TfnLink.shared.forget(id) }
+
+  func proxyPort(id: String) throws -> Int64 {
     do {
-      return Int64(try TfnLink.shared.proxyPort())
+      return Int64(try TfnLink.shared.proxyPort(id))
     } catch SessionError.noRelay {
       throw PigeonError(code: "no_relay", message: "The relay is not running.", details: nil)
     }

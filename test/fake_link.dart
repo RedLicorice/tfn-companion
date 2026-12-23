@@ -5,25 +5,30 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:tfn_link/tfn_link.dart';
 import 'package:tfncompanion/link/link_provider.dart';
 
-LinkStatus linkStatus({
-  BtState bt = BtState.on,
-  PebbleState pebble = PebbleState.none,
+const bleId = '11111111-2222-3333-4444-555555555555';
+
+PebbleStatus pebble({
+  String id = bleId,
+  String name = 'TFN TEST',
+  PebbleState state = PebbleState.relaying,
   String? closedReason,
   bool wifiIp = false,
   String appId = '',
   int bytesIn = 0,
   int bytesOut = 0,
-  bool live = false,
-}) => LinkStatus(
-  bt: bt,
-  pebble: pebble,
+}) => PebbleStatus(
+  id: id,
+  name: name,
+  state: state,
   closedReason: closedReason,
   wifiIp: wifiIp,
   appId: appId,
   bytesIn: bytesIn,
   bytesOut: bytesOut,
-  live: live,
 );
+
+LinkStatus linkStatus({BtState bt = BtState.on, bool live = false, List<PebbleStatus> pebbles = const []}) =>
+    LinkStatus(bt: bt, live: live, pebbles: pebbles);
 
 LinkSettings defaultSettings() =>
     LinkSettings(relayEnabled: true, internet: true, lan: true, vpn: true, vpnPrefixes: '', stayLive: false);
@@ -37,6 +42,10 @@ class FakeLinkHostApi implements LinkHostApi {
   LinkStatus current;
   LinkSettings stored;
   final List<LinkSettings> saved = [];
+
+  /// The proxy port of each relaying pebble.
+  final Map<String, int> ports = {};
+  final List<String> forgotten = [];
 
   /// When set, setSettings fails with this error code.
   String? failWith;
@@ -64,7 +73,10 @@ class FakeLinkHostApi implements LinkHostApi {
   }
 
   @override
-  Future<int> proxyPort() async => throw PlatformException(code: 'no_relay');
+  Future<int> proxyPort(String id) async => ports[id] ?? (throw PlatformException(code: 'no_relay'));
+
+  @override
+  Future<void> forget(String id) async => forgotten.add(id);
 
   @override
   // ignore: non_constant_identifier_names

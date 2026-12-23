@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Tfncompanion</string>
+	<string>TFN Companion</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -67,9 +67,22 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>TFN Companion connects to your pebble to give it a network.</string>
+	<string>TFN Companion connects to your TFN OS devices.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Lets your pebble reach devices on your network.</string>
+	<string>Reaches your TFN OS devices, and lets them reach your network.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Talks to your device with its walkie page.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Takes a photo to send to your device.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Saves pictures you download from your device.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

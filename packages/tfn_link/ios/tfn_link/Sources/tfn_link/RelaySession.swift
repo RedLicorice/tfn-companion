@@ -24,7 +24,7 @@ final class RelaySession {
   }
 
   private let queue: DispatchQueue
-  private let writer: BleWriter
+  private unowned let writer: BleWriter
   private let makeCore: CoreFactory
   private var core: RelayCore?
   private var pump: Pump?

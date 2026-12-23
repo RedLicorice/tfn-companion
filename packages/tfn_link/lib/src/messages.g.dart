@@ -116,7 +116,7 @@ enum BtState {
   on;
 }
 
-/// How far the app got with the pebble.
+/// How far the app got with a board. none: known, but Bluetooth or the relay is off.
 enum PebbleState {
   none,
   connecting,
@@ -124,48 +124,111 @@ enum PebbleState {
   relaying;
 }
 
-class LinkStatus {
-  LinkStatus({
-    required this.bt,
-    required this.pebble,
+/// One board connected (or known) over Bluetooth.
+class PebbleStatus {
+  PebbleStatus({
+    required this.id,
+    required this.name,
+    required this.state,
     this.closedReason,
     required this.wifiIp,
     required this.appId,
     required this.bytesIn,
     required this.bytesOut,
-    required this.live,
   });
 
-  BtState bt;
+  /// iOS's identifier of the Bluetooth peripheral.
+  String id;
 
-  PebbleState pebble;
+  /// The Bluetooth name, "" when unknown.
+  String name;
+
+  PebbleState state;
 
   /// Why the last relay ended ("bye", "version", "protocol", "stopped"), if it did.
   String? closedReason;
 
-  /// The pebble's Wi-Fi has an IP (from its STATE frame).
+  /// The board's Wi-Fi has an IP (from its STATE frame).
   bool wifiIp;
 
-  /// The app open on the pebble, "" for none.
+  /// The app open on the board, "" for none.
   String appId;
 
   int bytesIn;
 
   int bytesOut;
 
-  /// The silent audio session keeps the app awake.
-  bool live;
-
   List<Object?> _toList() {
     return <Object?>[
-      bt,
-      pebble,
+      id,
+      name,
+      state,
       closedReason,
       wifiIp,
       appId,
       bytesIn,
       bytesOut,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static PebbleStatus decode(Object result) {
+    result as List<Object?>;
+    return PebbleStatus(
+      id: result[0]! as String,
+      name: result[1]! as String,
+      state: result[2]! as PebbleState,
+      closedReason: result[3] as String?,
+      wifiIp: result[4]! as bool,
+      appId: result[5]! as String,
+      bytesIn: result[6]! as int,
+      bytesOut: result[7]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! PebbleStatus || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(id, other.id) && _deepEquals(name, other.name) && _deepEquals(state, other.state) && _deepEquals(closedReason, other.closedReason) && _deepEquals(wifiIp, other.wifiIp) && _deepEquals(appId, other.appId) && _deepEquals(bytesIn, other.bytesIn) && _deepEquals(bytesOut, other.bytesOut);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'PebbleStatus(id: $id, name: $name, state: $state, closedReason: $closedReason, wifiIp: $wifiIp, appId: $appId, bytesIn: $bytesIn, bytesOut: $bytesOut)';
+  }
+}
+
+class LinkStatus {
+  LinkStatus({
+    required this.bt,
+    required this.live,
+    required this.pebbles,
+  });
+
+  BtState bt;
+
+  /// The silent audio session keeps the app awake.
+  bool live;
+
+  List<PebbleStatus> pebbles;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      bt,
       live,
+      pebbles,
     ];
   }
 
@@ -176,13 +239,8 @@ class LinkStatus {
     result as List<Object?>;
     return LinkStatus(
       bt: result[0]! as BtState,
-      pebble: result[1]! as PebbleState,
-      closedReason: result[2] as String?,
-      wifiIp: result[3]! as bool,
-      appId: result[4]! as String,
-      bytesIn: result[5]! as int,
-      bytesOut: result[6]! as int,
-      live: result[7]! as bool,
+      live: result[1]! as bool,
+      pebbles: (result[2]! as List<Object?>).cast<PebbleStatus>(),
     );
   }
 
@@ -195,7 +253,7 @@ class LinkStatus {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(bt, other.bt) && _deepEquals(pebble, other.pebble) && _deepEquals(closedReason, other.closedReason) && _deepEquals(wifiIp, other.wifiIp) && _deepEquals(appId, other.appId) && _deepEquals(bytesIn, other.bytesIn) && _deepEquals(bytesOut, other.bytesOut) && _deepEquals(live, other.live);
+    return _deepEquals(bt, other.bt) && _deepEquals(live, other.live) && _deepEquals(pebbles, other.pebbles);
   }
 
   @override
@@ -204,7 +262,7 @@ class LinkStatus {
 
   @override
   String toString() {
-    return 'LinkStatus(bt: $bt, pebble: $pebble, closedReason: $closedReason, wifiIp: $wifiIp, appId: $appId, bytesIn: $bytesIn, bytesOut: $bytesOut, live: $live)';
+    return 'LinkStatus(bt: $bt, live: $live, pebbles: $pebbles)';
   }
 }
 
@@ -293,11 +351,14 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is PebbleState) {
       buffer.putUint8(130);
       writeValue(buffer, value.index);
-    }    else if (value is LinkStatus) {
+    }    else if (value is PebbleStatus) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    }    else if (value is LinkSettings) {
+    }    else if (value is LinkStatus) {
       buffer.putUint8(132);
+      writeValue(buffer, value.encode());
+    }    else if (value is LinkSettings) {
+      buffer.putUint8(133);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -314,8 +375,10 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : PebbleState.values[value];
       case 131:
-        return LinkStatus.decode(readValue(buffer)!);
+        return PebbleStatus.decode(readValue(buffer)!);
       case 132:
+        return LinkStatus.decode(readValue(buffer)!);
+      case 133:
         return LinkSettings.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -394,15 +457,15 @@ class LinkHostApi {
     ;
   }
 
-  /// A 127.0.0.1 port reaching the pebble's web server. Fails with code "no_relay" unless relaying.
-  Future<int> proxyPort() async {
+  /// A 127.0.0.1 port reaching the web server of pebble [id]. Fails with code "no_relay" unless relaying.
+  Future<int> proxyPort(String id) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.tfn_link.LinkHostApi.proxyPort$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
         pigeonVar_replyList,
@@ -411,6 +474,24 @@ class LinkHostApi {
     )
     ;
     return pigeonVar_replyValue! as int;
+  }
+
+  /// Stops looking for pebble [id]. It comes back when iOS connects to it again.
+  Future<void> forget(String id) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.tfn_link.LinkHostApi.forget$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
   }
 }
 

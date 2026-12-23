@@ -13,37 +13,49 @@ import 'package:pigeon/pigeon.dart';
 /// Bluetooth on the iPhone.
 enum BtState { unknown, off, unauthorized, unsupported, on }
 
-/// How far the app got with the pebble.
+/// How far the app got with a board. none: known, but Bluetooth or the relay is off.
 enum PebbleState { none, connecting, connected, relaying }
 
-class LinkStatus {
-  LinkStatus({
-    required this.bt,
-    required this.pebble,
+/// One board connected (or known) over Bluetooth.
+class PebbleStatus {
+  PebbleStatus({
+    required this.id,
+    required this.name,
+    required this.state,
     this.closedReason,
     required this.wifiIp,
     required this.appId,
     required this.bytesIn,
     required this.bytesOut,
-    required this.live,
   });
 
-  BtState bt;
-  PebbleState pebble;
+  /// iOS's identifier of the Bluetooth peripheral.
+  String id;
+
+  /// The Bluetooth name, "" when unknown.
+  String name;
+  PebbleState state;
 
   /// Why the last relay ended ("bye", "version", "protocol", "stopped"), if it did.
   String? closedReason;
 
-  /// The pebble's Wi-Fi has an IP (from its STATE frame).
+  /// The board's Wi-Fi has an IP (from its STATE frame).
   bool wifiIp;
 
-  /// The app open on the pebble, "" for none.
+  /// The app open on the board, "" for none.
   String appId;
   int bytesIn;
   int bytesOut;
+}
+
+class LinkStatus {
+  LinkStatus({required this.bt, required this.live, required this.pebbles});
+
+  BtState bt;
 
   /// The silent audio session keeps the app awake.
   bool live;
+  List<PebbleStatus> pebbles;
 }
 
 class LinkSettings {
@@ -74,8 +86,11 @@ abstract class LinkHostApi {
   /// Fails with code "vpn_prefixes" when a prefix is not a CIDR; nothing changes then.
   void setSettings(LinkSettings settings);
 
-  /// A 127.0.0.1 port reaching the pebble's web server. Fails with code "no_relay" unless relaying.
-  int proxyPort();
+  /// A 127.0.0.1 port reaching the web server of pebble [id]. Fails with code "no_relay" unless relaying.
+  int proxyPort(String id);
+
+  /// Stops looking for pebble [id]. It comes back when iOS connects to it again.
+  void forget(String id);
 }
 
 @FlutterApi()

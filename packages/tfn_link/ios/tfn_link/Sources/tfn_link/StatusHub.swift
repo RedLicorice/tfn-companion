@@ -5,9 +5,7 @@ import Foundation
 final class StatusHub {
   /// Delivers a status to the UI; nil while no Flutter engine listens.
   var sink: ((LinkStatus) -> Void)?
-  private(set) var status = LinkStatus(
-    bt: .unknown, pebble: PebbleState.none, closedReason: nil, wifiIp: false, appId: "", bytesIn: 0, bytesOut: 0,
-    live: false)
+  private(set) var status = LinkStatus(bt: .unknown, live: false, pebbles: [])
 
   private let queue: DispatchQueue
   private let counterDelay: TimeInterval
@@ -27,14 +25,35 @@ final class StatusHub {
     send()
   }
 
-  func counters(bytesIn: Int, bytesOut: Int) {
-    status.bytesIn = Int64(bytesIn)
-    status.bytesOut = Int64(bytesOut)
+  /// Adds a board, in the order the app met them.
+  func add(_ id: UUID, name: String) {
+    update {
+      $0.pebbles.append(
+        PebbleStatus(
+          id: id.uuidString, name: name, state: PebbleState.none, closedReason: nil, wifiIp: false, appId: "",
+          bytesIn: 0, bytesOut: 0))
+    }
+  }
+
+  func remove(_ id: UUID) { update { $0.pebbles.removeAll { $0.id == id.uuidString } } }
+
+  /// `update` of one board; nothing for an unknown one.
+  func pebble(_ id: UUID, _ change: (inout PebbleStatus) -> Void) {
+    guard let i = index(id) else { return }
+    update { change(&$0.pebbles[i]) }
+  }
+
+  func counters(_ id: UUID, bytesIn: Int, bytesOut: Int) {
+    guard let i = index(id) else { return }
+    status.pebbles[i].bytesIn = Int64(bytesIn)
+    status.pebbles[i].bytesOut = Int64(bytesOut)
     guard pending == nil else { return }
     let item = DispatchWorkItem { [weak self] in self?.send() }
     pending = item
     queue.asyncAfter(deadline: .now() + counterDelay, execute: item)
   }
+
+  private func index(_ id: UUID) -> Int? { status.pebbles.firstIndex { $0.id == id.uuidString } }
 
   private func send() {
     pending?.cancel()

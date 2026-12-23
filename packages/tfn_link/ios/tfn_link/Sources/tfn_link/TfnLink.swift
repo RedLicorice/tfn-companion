@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 
-/// The pebble link: lives for the whole process, with or without a Flutter engine, so background relaunches
+/// The links to the boards: lives for the whole process, with or without a Flutter engine, so background relaunches
 /// (Bluetooth state restoration) relay without any UI.
 public final class TfnLink {
   public static let shared = TfnLink()
@@ -25,7 +25,7 @@ public final class TfnLink {
       store = SettingsStore(defaults: .standard)
       let central = Central(queue: queue, defaults: .standard) { try GoRelay(events: $0) }
       central.delegate = self
-      central.session.settings = store.value
+      central.settings = store.value
       self.central = central
       central.start(enabled: store.value.relayEnabled)
       return true
@@ -50,16 +50,25 @@ public final class TfnLink {
     try queue.sync {
       let s = StoredSettings(settings)
       try store.save(s)
-      central?.session.settings = s
+      central?.settings = s
       central?.setEnabled(s.relayEnabled)
       updateLive()
     }
   }
 
-  func proxyPort() throws -> Int {
+  func proxyPort(_ id: String) throws -> Int {
     try queue.sync {
-      guard let central else { throw SessionError.noRelay }
-      return try central.session.proxyPort()
+      guard let uuid = UUID(uuidString: id), let link = central?.links[uuid] else { throw SessionError.noRelay }
+      return try link.session.proxyPort()
+    }
+  }
+
+  func forget(_ id: String) {
+    queue.sync {
+      guard let uuid = UUID(uuidString: id) else { return }
+      central?.forget(uuid)
+      hub.remove(uuid)
+      updateLive()
     }
   }
 
@@ -70,15 +79,14 @@ public final class TfnLink {
 
   // MARK: Private
 
-  /// Stay live while a pebble is known (also while it reconnects: iOS would refuse to restart the audio from the
-  /// background) and the user asked for it or MINERVA is open.
-  static func liveWanted(pebble: PebbleState, appId: String, stayLive: Bool) -> Bool {
-    pebble != .none && (stayLive || appId == "MINERVA")
+  /// Stay live while a board is in use (also while it reconnects: iOS would refuse to restart the audio from the
+  /// background) and the user asked for it or MINERVA is open on one.
+  static func liveWanted(_ pebbles: [PebbleStatus], stayLive: Bool) -> Bool {
+    pebbles.contains { $0.state != .none && (stayLive || $0.appId == "MINERVA") }
   }
 
   private func updateLive() {
-    let s = hub.status
-    let running = live.set(wanted: Self.liveWanted(pebble: s.pebble, appId: s.appId, stayLive: store.value.stayLive))
+    let running = live.set(wanted: Self.liveWanted(hub.status.pebbles, stayLive: store.value.stayLive))
     hub.update { $0.live = running }
   }
 }
@@ -86,31 +94,36 @@ public final class TfnLink {
 extension TfnLink: CentralDelegate {
   func central(bt: BtState) { hub.update { $0.bt = bt } }
 
-  func central(pebble: PebbleState) {
-    hub.update {
-      $0.pebble = pebble
-      if pebble == .relaying { $0.closedReason = nil }
-      if pebble == .none { $0.appId = "" }
+  func central(added link: PebbleLink) { hub.add(link.id, name: link.peripheral.name ?? "") }
+
+  func link(_ link: PebbleLink, state: PebbleState) {
+    hub.pebble(link.id) {
+      $0.state = state
+      // The name can arrive with the connection.
+      if let name = link.peripheral.name { $0.name = name }
+      if state == .relaying { $0.closedReason = nil }
+      if state == .none { $0.appId = "" }
     }
     updateLive()
   }
 
-  func central(wifiIP: Bool, appID: String) {
-    hub.update {
+  func link(_ link: PebbleLink, name: String) { hub.pebble(link.id) { $0.name = name } }
+
+  func link(_ link: PebbleLink, wifiIP: Bool, appID: String) {
+    hub.pebble(link.id) {
       $0.wifiIp = wifiIP
       $0.appId = appID
     }
     updateLive()
   }
 
-  func centralClosed(reason: String) { hub.update { $0.closedReason = reason } }
+  func link(_ link: PebbleLink, closed reason: String) { hub.pebble(link.id) { $0.closedReason = reason } }
 
-  func centralTraffic() {
-    guard let session = central?.session else { return }
-    hub.counters(bytesIn: session.bytesIn, bytesOut: session.bytesOut)
+  func linkTraffic(_ link: PebbleLink) {
+    hub.counters(link.id, bytesIn: link.session.bytesIn, bytesOut: link.session.bytesOut)
   }
 
-  func centralEvent() {
+  func linkEvent() {
     DispatchQueue.main.async { [grace] in grace.touch() }
   }
 }

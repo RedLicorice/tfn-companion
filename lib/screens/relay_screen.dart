@@ -2,17 +2,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tfn_link/tfn_link.dart';
 
-import 'link_provider.dart';
+import '../link/link_provider.dart';
 
-/// Link state, traffic and relay settings.
-class PebbleScreen extends ConsumerStatefulWidget {
-  const PebbleScreen({super.key});
+/// The Bluetooth relay: its settings and each board's traffic.
+class RelayScreen extends ConsumerStatefulWidget {
+  const RelayScreen({super.key});
 
   @override
-  ConsumerState<PebbleScreen> createState() => _PebbleScreenState();
+  ConsumerState<RelayScreen> createState() => _RelayScreenState();
 }
 
-class _PebbleScreenState extends ConsumerState<PebbleScreen> {
+class _RelayScreenState extends ConsumerState<RelayScreen> {
   final _prefixes = TextEditingController();
   String? _prefixError;
   bool _prefixesLoaded = false;
@@ -37,14 +37,13 @@ class _PebbleScreenState extends ConsumerState<PebbleScreen> {
       _prefixesLoaded = true;
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('TFN Companion')),
+      appBar: AppBar(title: const Text('Bluetooth relay')),
       body: ListView(
         children: [
-          if (status != null) _StatusCard(status),
           if (settings != null) ...[
             SwitchListTile(
               title: const Text('Relay'),
-              subtitle: const Text('The pebble reaches the network through this iPhone'),
+              subtitle: const Text('Your devices reach the network through this iPhone'),
               value: settings.relayEnabled,
               onChanged: (v) => _save(settings.copyWith(relayEnabled: v)),
             ),
@@ -85,12 +84,20 @@ class _PebbleScreenState extends ConsumerState<PebbleScreen> {
               title: const Text('Stay live'),
               subtitle: Text(
                 status?.live == true
-                    ? 'Live: the app stays awake for the pebble'
-                    : 'Keeps the app awake so messages reach the pebble at once',
+                    ? 'Live: the app stays awake for your devices'
+                    : 'Keeps the app awake so messages reach your devices at once',
               ),
               value: settings.stayLive,
               onChanged: (v) => _save(settings.copyWith(stayLive: v)),
             ),
+          ],
+          if (status != null && status.pebbles.isNotEmpty) ...[
+            const _Header('Traffic'),
+            for (final p in status.pebbles)
+              ListTile(
+                title: Text(p.name.isEmpty ? 'Unnamed device' : p.name),
+                subtitle: Text('In ${formatBytes(p.bytesIn)}, out ${formatBytes(p.bytesOut)}'),
+              ),
           ],
         ],
       ),
@@ -107,60 +114,6 @@ class _Header extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
     child: Text(text, style: Theme.of(context).textTheme.titleSmall),
   );
-}
-
-class _StatusCard extends StatelessWidget {
-  const _StatusCard(this.s);
-  final LinkStatus s;
-
-  (String, String?) get _headline => switch ((s.bt, s.pebble)) {
-    (BtState.off, _) => ('Bluetooth is off', 'Turn on Bluetooth to reach your pebble.'),
-    (BtState.unauthorized, _) => ('Bluetooth not allowed', 'Allow Bluetooth for TFN Companion in Settings.'),
-    (BtState.unsupported, _) => ('No Bluetooth LE', null),
-    (_, PebbleState.none) => (
-      'No pebble',
-      'Pair your pebble in iOS Settings > Bluetooth and on the pebble in SETUP > IPHONE.',
-    ),
-    (_, PebbleState.connecting) => ('Looking for your pebble', null),
-    (_, PebbleState.connected) => ('Connected', s.closedReason == null ? null : 'Relay stopped (${s.closedReason}).'),
-    (_, PebbleState.relaying) => ('Relaying', null),
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final (title, detail) = _headline;
-    final linked = s.pebble == PebbleState.connected || s.pebble == PebbleState.relaying;
-    return Card(
-      margin: const EdgeInsets.all(16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.headlineSmall),
-            if (detail != null) Text(detail),
-            if (linked) ...[
-              const SizedBox(height: 8),
-              Text('Pebble Wi-Fi: ${s.wifiIp ? 'on' : 'off'}'),
-              Text('Open app: ${s.appId.isEmpty ? '-' : s.appId}'),
-            ],
-            if (s.pebble == PebbleState.relaying) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(Icons.south, size: 16),
-                  Text(formatBytes(s.bytesIn)),
-                  const SizedBox(width: 16),
-                  const Icon(Icons.north, size: 16),
-                  Text(formatBytes(s.bytesOut)),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// 512 -> "512 B", 2048 -> "2 KB", 3.5 MiB -> "3.5 MB".
