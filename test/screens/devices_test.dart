@@ -192,6 +192,49 @@ void main() {
     expect(board.requests.last.url.queryParameters, {'set': '1', 'id': 'com.example.chat', 'f': 'off'});
   });
 
+  testWidgets('removes an app of the notifications with a swipe', (tester) async {
+    final board = onWifi();
+    await pumpApp(tester);
+    await tester.tap(find.text('TFN TEST'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('iPhone notifications'));
+    await tester.pumpAndSettle();
+
+    // An app with the normal setting goes at once.
+    await tester.drag(find.text('Messages'), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(board.requests.last.url.queryParameters, {'set': '1', 'id': 'com.apple.MobileSMS', 'f': 'remove'});
+    expect(find.text('Messages'), findsNothing);
+
+    // One that is kept quiet would alert again: that is asked first.
+    final before = board.requests.length;
+    await tester.drag(find.text('Chat'), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(board.requests, hasLength(before));
+    expect(find.text('Chat'), findsOneWidget);
+    await tester.drag(find.text('Chat'), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chat'), findsNothing);
+    expect(find.textContaining('after their first notification'), findsOneWidget);
+  });
+
+  testWidgets('an app that the device did not remove stays in the list', (tester) async {
+    onWifi().oldFilter = true;
+    await pumpApp(tester);
+    await tester.tap(find.text('TFN TEST'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('iPhone notifications'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Messages'), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Messages'), findsOneWidget);
+    expect(find.textContaining('Update'), findsOneWidget);
+  });
+
   testWidgets('removes a device after a question', (tester) async {
     onWifi();
     await pumpApp(tester);

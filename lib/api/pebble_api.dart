@@ -249,6 +249,16 @@ class PebbleApi {
 
   Future<void> setFilter(String id, NoticeFilter f) => _json('/api/notify/apps', {'set': '1', 'id': id, 'f': f.name});
 
+  /// Takes an app off the list. It comes back, with alerts, at its next notification.
+  Future<void> removeNoticeApp(String id) async {
+    try {
+      await _json('/api/notify/apps', {'set': '1', 'id': id, 'f': 'remove'});
+    } on BoardError {
+      // The only reason to refuse an id that the board listed itself.
+      throw const BoardError('The firmware of this device cannot remove apps yet. Update it.');
+    }
+  }
+
   Future<QuietHours> setQuiet(QuietHours q) async {
     final j = await _json('/api/notify/dnd', {
       'set': '1',

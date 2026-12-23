@@ -55,6 +55,16 @@ void main() {
     expect(requests.single.url.queryParameters, {'set': '1', 'id': 'com.example.chat', 'f': 'off'});
   });
 
+  test('removes an app of the notifications, or says that the firmware is too old', () async {
+    await api('{"ok":true}').removeNoticeApp('com.example.chat');
+    expect(requests.single.url.path, '/api/notify/apps');
+    expect(requests.single.url.queryParameters, {'set': '1', 'id': 'com.example.chat', 'f': 'remove'});
+    await expectLater(
+      api('{"ok":false,"msg":"f is on, list or off"}').removeNoticeApp('x'),
+      throwsA(isA<BoardError>().having((e) => e.message, 'message', contains('Update'))),
+    );
+  });
+
   test('the identity is asked without the password, everything else with it', () async {
     expect(await api(pool, password: 'pé w').identity(), boardId);
     expect(requests.single.headers.keys.map((k) => k.toLowerCase()), isNot(contains('authorization')));

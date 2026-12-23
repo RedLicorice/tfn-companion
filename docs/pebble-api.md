@@ -11,6 +11,9 @@ convention: `GET`, `?set=1` for changes, JSON answers, behind the web password g
   - `f`: `on` | `list` (list only, no alert) | `off`. `last`: unix seconds, 0 = never.
   - `from`/`to`: minutes after midnight; the window may cross midnight.
 - `GET /api/notify/apps?set=1&id=<bundle id>&f=on|list|off` → `{"ok":true}`
+- `GET /api/notify/apps?set=1&id=<bundle id>&f=remove` → `{"ok":true}` (asked for on 2026-12-23, not in the firmware
+  yet: it answers `{"ok":false,...}` until then). The app leaves the list and its filter is forgotten; its next
+  notification puts it back as `on`.
 - `GET /api/notify/dnd[?set=1&on=0|1&from=<min>&to=<min>]` → `{"ok":true,"dnd":{...}}`
 
 ## Hotspot (WPA2, per-session passphrase)

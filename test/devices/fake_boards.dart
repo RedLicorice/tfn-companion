@@ -18,6 +18,9 @@ class FakeBoard {
   String wifi;
   bool asleep = false;
   bool noPages = false;
+
+  /// A firmware that cannot remove an app of the notifications.
+  bool oldFilter = false;
   final List<http.Request> requests = [];
 
   Iterable<String> get paths => requests.map((r) => r.url.path);
@@ -34,6 +37,9 @@ class FakeBoard {
     return Future.value(switch (r.url.path) {
       '/api/boards' => json(boards.replaceAll('TFN TEST', name).replaceAll('192.0.2.10', wifi)),
       '/api/ctl' => json(ctl),
+      '/api/notify/apps' when oldFilter && r.url.queryParameters['f'] == 'remove' => json(
+        '{"ok":false,"msg":"f is on, list or off"}',
+      ),
       '/api/notify/apps' || '/api/notify/dnd' => json(notifyApps),
       '/api/locate' => json('{"ok":true}'),
       '/' => noPages ? http.Response('{"ok":false,"msg":"busy"}', 500) : json(nav),

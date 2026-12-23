@@ -26,6 +26,19 @@ class NoticesNotifier extends AsyncNotifier<Notices> {
     ));
   }
 
+  Future<void> remove(NoticeApp app) async {
+    await onRoute(ref, id, (api) => api.removeNoticeApp(app.id));
+    final now = state.value;
+    if (!ref.mounted || now == null) return;
+    state = AsyncData((
+      apps: [
+        for (final a in now.apps)
+          if (a.id != app.id) a,
+      ],
+      quiet: now.quiet,
+    ));
+  }
+
   Future<void> setQuiet(QuietHours q) async {
     final saved = await onRoute(ref, id, (api) => api.setQuiet(q));
     final now = state.value;
@@ -40,6 +53,8 @@ class NotificationsScreen extends ConsumerWidget {
 
   static TimeOfDay _time(int minutes) => TimeOfDay(hour: minutes ~/ 60 % 24, minute: minutes % 60);
 
+  static String _name(NoticeApp a) => a.name.isEmpty ? a.id : a.name;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notices = ref.watch(noticesProvider(deviceId));
@@ -50,6 +65,27 @@ class NotificationsScreen extends ConsumerWidget {
       } on Exception catch (e) {
         if (context.mounted) showError(context, e);
       }
+    }
+
+    Future<void> remove(NoticeApp app) async {
+      final sure =
+          app.filter == NoticeFilter.on ||
+          (await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: Text('Remove ${_name(app)}?'),
+                  content: const Text(
+                    'The device forgets this setting: the next notification of the app alerts again and puts it back in '
+                    'the list. To keep it quiet, leave it here.',
+                  ),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                    FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
+                  ],
+                ),
+              ) ??
+              false);
+      if (sure) await change((n) => n.remove(app));
     }
 
     Future<void> pick(QuietHours q, {required bool from}) async {
@@ -93,17 +129,41 @@ class NotificationsScreen extends ConsumerWidget {
                   child: Text('Apps appear here after their first notification on this device.'),
                 ),
               for (final a in value.apps)
-                ListTile(
-                  title: Text(a.name.isEmpty ? a.id : a.name),
-                  trailing: DropdownButton<NoticeFilter>(
-                    value: a.filter,
-                    underline: const SizedBox(),
-                    items: const [
-                      DropdownMenuItem(value: NoticeFilter.on, child: Text('Alert')),
-                      DropdownMenuItem(value: NoticeFilter.list, child: Text('List only')),
-                      DropdownMenuItem(value: NoticeFilter.off, child: Text('Off')),
-                    ],
-                    onChanged: (f) => f == null ? null : change((n) => n.setFilter(a, f)),
+                Dismissible(
+                  key: ValueKey(a.id),
+                  direction: DismissDirection.endToStart,
+                  background: ColoredBox(
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    child: const Align(
+                      alignment: Alignment.centerRight,
+                      child: Padding(padding: EdgeInsets.all(16), child: Icon(Icons.delete_outline)),
+                    ),
+                  ),
+                  // The row goes when the device has removed the app, else it slides back.
+                  confirmDismiss: (_) async {
+                    await remove(a);
+                    return false;
+                  },
+                  child: ListTile(
+                    title: Text(_name(a)),
+                    trailing: DropdownButton<NoticeFilter>(
+                      value: a.filter,
+                      underline: const SizedBox(),
+                      items: const [
+                        DropdownMenuItem(value: NoticeFilter.on, child: Text('Alert')),
+                        DropdownMenuItem(value: NoticeFilter.list, child: Text('List only')),
+                        DropdownMenuItem(value: NoticeFilter.off, child: Text('Off')),
+                      ],
+                      onChanged: (f) => f == null ? null : change((n) => n.setFilter(a, f)),
+                    ),
+                  ),
+                ),
+              if (value.apps.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    'New apps appear here after their first notification. Swipe left to remove one.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
             ],
