@@ -1,6 +1,7 @@
 # TFN Companion
 
-iPhone companion app of the TFN OS "pebble": a Bluetooth network relay, MINERVA anywhere, and pebble management.
+iPhone companion app for devices that run TFN OS: reach and manage several of them over Bluetooth, Wi-Fi or a VPN
+(controls, notification filters, and every section of their web pages), and give them a network through the iPhone.
 Design: `docs/superpowers/specs/2026-12-21-tfn-companion-design.md`.
 
 Install: download `tfn-companion-unsigned.ipa` from the latest CI run or release and sideload it with

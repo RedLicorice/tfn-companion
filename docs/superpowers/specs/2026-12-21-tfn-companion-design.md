@@ -2,6 +2,10 @@
 
 Status: design, 2026-12-21. Owner: RedLicorice. Repo: `tfn-companion` (this repo).
 
+> Changed on 2026-12-23 by the user: the app handles several TFN OS devices, over Bluetooth or by address, and offers
+> everything their web pages offer. `docs/superpowers/plans/2026-12-23-devices-and-web.md` replaces the single-pebble
+> parts of 4.3 and 5.
+
 ## 1. Intent
 
 The "pebble" is the user's round pocket device: a Waveshare ESP32-S3-Touch-AMOLED-1.75C (466x466 AMOLED, mic,
