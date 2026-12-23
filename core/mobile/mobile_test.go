@@ -59,6 +59,37 @@ func TestProxyPortComesBack(t *testing.T) {
 	c.Close()
 }
 
+// deadListener is a listener that iOS reclaimed: its port refuses connections and Accept never returns.
+type deadListener struct {
+	addr   net.Addr
+	closed chan struct{}
+}
+
+func (d deadListener) Accept() (net.Conn, error) { <-d.closed; return nil, net.ErrClosed }
+func (d deadListener) Close() error              { close(d.closed); return nil }
+func (d deadListener) Addr() net.Addr            { return d.addr }
+
+func TestProxyPortReplacesASilentlyDeadListener(t *testing.T) {
+	r := newTestRelay(t)
+	gone, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone.Close()
+	r.mu.Lock()
+	r.ln = deadListener{gone.Addr(), make(chan struct{})}
+	r.mu.Unlock()
+	p, err := r.ProxyPort()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(p)))
+	if err != nil {
+		t.Fatalf("the port of a dead listener was given out: %v", err)
+	}
+	c.Close()
+}
+
 func TestProxyPortStable(t *testing.T) {
 	r := newTestRelay(t)
 	a, err := r.ProxyPort()

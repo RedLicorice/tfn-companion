@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
 /// Why a call to a board failed.
@@ -167,11 +168,19 @@ class PebbleApi {
   Future<http.Response> _send(http.BaseRequest request, {Duration? limit, bool auth = true}) async {
     if (auth) request.headers.addAll(_auth);
     final http.Response r;
+    final clock = Stopwatch()..start();
+    // For the log of the iPhone: how the link does, with nothing private.
+    void log(Object result) => debugPrint(
+      'G-OS ${request.url.host == '127.0.0.1' ? 'Bluetooth' : 'network'} ${request.url.path} '
+      '$result ${clock.elapsedMilliseconds} ms',
+    );
     try {
       r = await _client.send(request).then(http.Response.fromStream).timeout(limit ?? timeout);
-    } on Exception {
+    } on Exception catch (e) {
+      log(e.runtimeType);
       throw const Unreachable();
     }
+    log('${r.statusCode} ${r.bodyBytes.length} B');
     if (r.statusCode == 401) throw const PasswordNeeded();
     if (r.statusCode == 429) throw PasswordWait(int.tryParse(r.headers['retry-after'] ?? '') ?? 60);
     return r;

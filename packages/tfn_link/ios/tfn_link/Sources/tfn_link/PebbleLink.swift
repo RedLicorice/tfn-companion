@@ -95,6 +95,7 @@ final class PebbleLink: NSObject, BleWriter {
       resubscribing = true
       peripheral.setNotifyValue(false, for: tx)
     } else {
+      session.willSubscribe()
       peripheral.setNotifyValue(true, for: tx)
     }
   }
@@ -134,6 +135,7 @@ extension PebbleLink: CBPeripheralDelegate {
     if error != nil {
       // Refused (e.g. not the bonded iPhone on an encrypted link): say so instead of looking connected forever.
       resubscribing = false
+      session.onDisconnected()
       delegate?.link(self, closed: "subscribe")
       return
     }
@@ -141,6 +143,7 @@ extension PebbleLink: CBPeripheralDelegate {
       session.onSubscribed()
     } else if resubscribing {
       resubscribing = false
+      session.willSubscribe()
       p.setNotifyValue(true, for: c)
     }
   }
