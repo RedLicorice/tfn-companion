@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>TFN Companion</string>
+	<string>G-OS</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -67,9 +67,9 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>TFN Companion connects to your TFN OS devices.</string>
+	<string>G-OS connects to your G-OS devices.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Reaches your TFN OS devices, and lets them reach your network.</string>
+	<string>Reaches your G-OS devices, and lets them reach your network.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Talks to your device with its walkie page.</string>
 	<key>NSCameraUsageDescription</key>

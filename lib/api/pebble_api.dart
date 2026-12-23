@@ -22,7 +22,7 @@ class PasswordWait extends PebbleException {
   final int seconds;
 }
 
-/// The board does not answer, or not as a TFN OS board.
+/// The board does not answer, or not as a G-OS board.
 class Unreachable extends PebbleException {
   const Unreachable([super.message = 'The device does not answer.']);
 }
@@ -144,7 +144,7 @@ typedef Session = ({String name, String value});
 /// A page of the board's own menu, as the firmware has it.
 typedef Section = ({String title, String path});
 
-/// The web API of one TFN OS board (tfn-os/main/web_*.c), at [base], with the web password when it has one.
+/// The web API of one G-OS board (tfn-os/main/web_*.c), at [base], with the web password when it has one.
 class PebbleApi {
   PebbleApi(this.base, {this.password, http.Client? client, this.timeout = const Duration(seconds: 15)})
     : _client = client ?? http.Client();
@@ -199,13 +199,13 @@ class PebbleApi {
   Future<String> identity({Duration? limit}) async {
     final j = _decode(await _send(http.Request('GET', uri('/api/pool')), limit: limit, auth: false));
     final id = j['id'];
-    if (id is! String || id.isEmpty) throw const Unreachable('This is not a TFN OS device.');
+    if (id is! String || id.isEmpty) throw const Unreachable('This is not a G-OS device.');
     return id;
   }
 
   Future<BoardInfo> info() async {
     final j = await _json('/api/boards');
-    if (j['me'] is! Map<String, dynamic>) throw const Unreachable('This is not a TFN OS device.');
+    if (j['me'] is! Map<String, dynamic>) throw const Unreachable('This is not a G-OS device.');
     return BoardInfo.fromJson(j);
   }
 

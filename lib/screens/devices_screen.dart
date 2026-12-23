@@ -9,7 +9,7 @@ import 'common.dart';
 import 'device_screen.dart';
 import 'relay_screen.dart';
 
-/// Every TFN OS device the app knows.
+/// Every G-OS device the app knows.
 class DevicesScreen extends ConsumerWidget {
   const DevicesScreen({super.key});
 
@@ -20,7 +20,7 @@ class DevicesScreen extends ConsumerWidget {
     final relay = ref.watch(linkSettingsProvider).value?.relayEnabled ?? true;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('TFN Companion'),
+        title: const Text('G-OS'),
         actions: [
           IconButton(
             tooltip: 'Bluetooth relay',
@@ -48,7 +48,7 @@ class DevicesScreen extends ConsumerWidget {
 
   static String? _bluetoothProblem(BtState? bt) => switch (bt) {
     BtState.off => 'Bluetooth is off. Devices on the network still work.',
-    BtState.unauthorized => 'Allow Bluetooth for TFN Companion in the iOS Settings.',
+    BtState.unauthorized => 'Allow Bluetooth for G-OS in the iOS Settings.',
     BtState.unsupported => 'This device has no Bluetooth LE.',
     _ => null,
   };

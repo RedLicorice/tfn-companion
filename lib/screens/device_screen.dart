@@ -210,7 +210,7 @@ class _Body extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.add),
               title: Text('Add ${n.name.isEmpty ? n.ip : n.name}'),
-              subtitle: const Text('Another TFN OS device it can see'),
+              subtitle: const Text('Another G-OS device it can see'),
               onTap: () => showAddDevice(context, ref, address: n.ip),
             ),
       ],

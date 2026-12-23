@@ -1,6 +1,6 @@
-# TFN Companion
+# G-OS Companion
 
-iPhone companion app for devices that run TFN OS: reach and manage several of them over Bluetooth, Wi-Fi or a VPN
+iPhone companion app for devices that run thinG OS (G-OS, a fork of [TFN OS](https://github.com/TFNOS/tfn-os)): reach and manage several of them over Bluetooth, Wi-Fi or a VPN
 (controls, notification filters, and every section of their web pages), and give them a network through the iPhone.
 Design: `docs/superpowers/specs/2026-12-21-tfn-companion-design.md`.
 

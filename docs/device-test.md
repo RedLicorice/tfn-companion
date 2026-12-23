@@ -26,7 +26,7 @@ What CI cannot test: real Bluetooth, background life, the iPhone link staying in
 12. **Bluetooth only.** Turn the pebble's Wi-Fi off and open it again: "Connected over Bluetooth", the same pages work,
     slower.
 13. **By address.** Add device with the pebble's Tailscale or Wi-Fi address: it stays one entry in the list.
-14. **Two devices.** Pair a second TFN OS device: both show "Bluetooth connected" and each opens its own page.
+14. **Two devices.** Pair a second G-OS device: both show "Bluetooth connected" and each opens its own page.
 15. **Notifications.** Set an app to Off: its next notification does not reach the pebble.
     Swipe another app left: it leaves the list, and is back after its next notification.
 
