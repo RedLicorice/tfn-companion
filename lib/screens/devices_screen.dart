@@ -7,6 +7,7 @@ import '../devices/devices.dart';
 import '../link/link_provider.dart';
 import 'common.dart';
 import 'device_screen.dart';
+import 'motion.dart';
 import 'relay_screen.dart';
 
 /// Every G-OS device the app knows.
@@ -35,12 +36,17 @@ class DevicesScreen extends ConsumerWidget {
         onPressed: () => showAddDevice(context, ref),
       ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 88),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 88),
         children: [
           if (_bluetoothProblem(bt) case final String problem)
             ListTile(leading: const Icon(Icons.bluetooth_disabled), title: Text(problem)),
           if (rows.isEmpty) const _Empty(),
-          for (final r in rows) _DeviceTile(r, relayOn: relay),
+          for (final (i, r) in rows.indexed)
+            Appear(
+              key: ValueKey(r.device?.id ?? r.link?.id),
+              index: i,
+              child: _DeviceTile(r, relayOn: relay),
+            ),
         ],
       ),
     );
@@ -68,27 +74,80 @@ class _Empty extends StatelessWidget {
   );
 }
 
+/// What the Bluetooth link of [row] does, else where the device is on the network.
+String rowState(DeviceRow row, {required bool relayOn}) {
+  final link = row.link;
+  if (link == null) return row.device?.address ?? row.device?.wifi ?? 'Not connected';
+  return switch (link.state) {
+    PebbleState.relaying => link.appId.isEmpty ? 'Bluetooth connected' : 'Bluetooth connected, ${link.appId} open',
+    PebbleState.connected =>
+      link.closedReason == null
+          ? 'Bluetooth connected, starting'
+          : link.closedReason == 'service'
+          ? 'Its firmware has no Bluetooth network yet: update it'
+          : 'Bluetooth connected, relay stopped (${link.closedReason})',
+    PebbleState.connecting => 'Not in Bluetooth range',
+    PebbleState.none => relayOn ? 'Bluetooth is off' : 'Bluetooth relay is off',
+  };
+}
+
+/// The card of a device: in the list, and at the top of its own page, where it flies to.
+class DeviceCard extends StatelessWidget {
+  const DeviceCard(this.row, {required this.relayOn, this.onTap, super.key});
+
+  final DeviceRow row;
+  final bool relayOn;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final name = row.device?.name ?? row.link?.name ?? '';
+    final near = row.link?.state == PebbleState.relaying;
+    final state = rowState(row, relayOn: relayOn);
+    final card = Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        leading: AnimatedContainer(
+          duration: motion(context, gentle),
+          curve: motionCurve,
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: near ? colors.primaryContainer : colors.surfaceContainerHighest,
+          ),
+          child: Icon(
+            near
+                ? Icons.bluetooth_connected
+                : row.link == null
+                ? Icons.lan_outlined
+                : Icons.bluetooth_disabled,
+            size: 20,
+            color: near ? colors.onPrimaryContainer : colors.onSurfaceVariant,
+          ),
+        ),
+        title: Text(name.isEmpty ? 'Unnamed device' : name),
+        subtitle: AnimatedSwitcher(
+          duration: motion(context, quick),
+          layoutBuilder: (now, before) => Stack(alignment: Alignment.centerLeft, children: [...before, ?now]),
+          child: Text(state, key: ValueKey(state)),
+        ),
+        trailing: onTap == null ? null : const Icon(Icons.chevron_right),
+        onTap: onTap,
+      ),
+    );
+    final id = row.device?.id;
+    return id == null ? card : Hero(tag: 'device $id', transitionOnUserGestures: true, child: card);
+  }
+}
+
 class _DeviceTile extends ConsumerWidget {
   const _DeviceTile(this.row, {required this.relayOn});
 
   final DeviceRow row;
   final bool relayOn;
-
-  String get _state {
-    final link = row.link;
-    if (link == null) return row.device?.address ?? row.device?.wifi ?? 'Not connected';
-    return switch (link.state) {
-      PebbleState.relaying => link.appId.isEmpty ? 'Bluetooth connected' : 'Bluetooth connected, ${link.appId} open',
-      PebbleState.connected =>
-        link.closedReason == null
-            ? 'Bluetooth connected, starting'
-            : link.closedReason == 'service'
-            ? 'Its firmware has no Bluetooth network yet: update it'
-            : 'Bluetooth connected, relay stopped (${link.closedReason})',
-      PebbleState.connecting => 'Not in Bluetooth range',
-      PebbleState.none => relayOn ? 'Bluetooth is off' : 'Bluetooth relay is off',
-    };
-  }
 
   Future<void> _open(BuildContext context, WidgetRef ref) async {
     try {
@@ -101,18 +160,11 @@ class _DeviceTile extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final device = row.device;
-    final name = device?.name ?? row.link?.name ?? '';
-    final near = row.link?.state == PebbleState.relaying;
-    return ListTile(
-      leading: Icon(near ? Icons.bluetooth_connected : Icons.circle_outlined),
-      title: Text(name.isEmpty ? 'Unnamed device' : name),
-      subtitle: Text(_state),
-      trailing: device == null ? null : const Icon(Icons.chevron_right),
-      onTap: device == null && !near ? null : () => _open(context, ref),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => DeviceCard(
+    row,
+    relayOn: relayOn,
+    onTap: row.device == null && row.link?.state != PebbleState.relaying ? null : () => _open(context, ref),
+  );
 }
 
 /// Adds a device by its address; [address] fills the field.

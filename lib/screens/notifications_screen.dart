@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/pebble_api.dart';
 import '../devices/devices.dart';
 import 'common.dart';
+import 'motion.dart';
 
 final noticesProvider = AsyncNotifierProvider.autoDispose.family<NoticesNotifier, Notices, String>(NoticesNotifier.new);
 
@@ -26,8 +27,10 @@ class NoticesNotifier extends AsyncNotifier<Notices> {
     ));
   }
 
-  Future<void> remove(NoticeApp app) async {
-    await onRoute(ref, id, (api) => api.removeNoticeApp(app.id));
+  Future<void> remove(NoticeApp app) => onRoute(ref, id, (api) => api.removeNoticeApp(app.id));
+
+  /// Takes a removed app off the screen, once its row is gone.
+  void drop(NoticeApp app) {
     final now = state.value;
     if (!ref.mounted || now == null) return;
     state = AsyncData((
@@ -59,15 +62,17 @@ class NotificationsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notices = ref.watch(noticesProvider(deviceId));
 
-    Future<void> change(Future<void> Function(NoticesNotifier n) action) async {
+    Future<bool> change(Future<void> Function(NoticesNotifier n) action) async {
       try {
         await action(ref.read(noticesProvider(deviceId).notifier));
+        return true;
       } on Exception catch (e) {
         if (context.mounted) showError(context, e);
+        return false;
       }
     }
 
-    Future<void> remove(NoticeApp app) async {
+    Future<bool> remove(NoticeApp app) async {
       final sure =
           app.filter == NoticeFilter.on ||
           (await showDialog<bool>(
@@ -85,7 +90,7 @@ class NotificationsScreen extends ConsumerWidget {
                 ),
               ) ??
               false);
-      if (sure) await change((n) => n.remove(app));
+      return sure && await change((n) => n.remove(app));
     }
 
     Future<void> pick(QuietHours q, {required bool from}) async {
@@ -129,32 +134,33 @@ class NotificationsScreen extends ConsumerWidget {
                   child: Text('Apps appear here after their first notification on this device.'),
                 ),
               for (final a in value.apps)
-                Dismissible(
+                Appear(
                   key: ValueKey(a.id),
-                  direction: DismissDirection.endToStart,
-                  background: ColoredBox(
-                    color: Theme.of(context).colorScheme.errorContainer,
-                    child: const Align(
-                      alignment: Alignment.centerRight,
-                      child: Padding(padding: EdgeInsets.all(16), child: Icon(Icons.delete_outline)),
+                  child: Dismissible(
+                    key: ValueKey(a.id),
+                    direction: DismissDirection.endToStart,
+                    background: ColoredBox(
+                      color: Theme.of(context).colorScheme.errorContainer,
+                      child: const Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(padding: EdgeInsets.all(16), child: Icon(Icons.delete_outline)),
+                      ),
                     ),
-                  ),
-                  // The row goes when the device has removed the app, else it slides back.
-                  confirmDismiss: (_) async {
-                    await remove(a);
-                    return false;
-                  },
-                  child: ListTile(
-                    title: Text(_name(a)),
-                    trailing: DropdownButton<NoticeFilter>(
-                      value: a.filter,
-                      underline: const SizedBox(),
-                      items: const [
-                        DropdownMenuItem(value: NoticeFilter.on, child: Text('Alert')),
-                        DropdownMenuItem(value: NoticeFilter.list, child: Text('List only')),
-                        DropdownMenuItem(value: NoticeFilter.off, child: Text('Off')),
-                      ],
-                      onChanged: (f) => f == null ? null : change((n) => n.setFilter(a, f)),
+                    // The row slides out when the device has removed the app, else it slides back.
+                    confirmDismiss: (_) => remove(a),
+                    onDismissed: (_) => ref.read(noticesProvider(deviceId).notifier).drop(a),
+                    child: ListTile(
+                      title: Text(_name(a)),
+                      trailing: DropdownButton<NoticeFilter>(
+                        value: a.filter,
+                        underline: const SizedBox(),
+                        items: const [
+                          DropdownMenuItem(value: NoticeFilter.on, child: Text('Alert')),
+                          DropdownMenuItem(value: NoticeFilter.list, child: Text('List only')),
+                          DropdownMenuItem(value: NoticeFilter.off, child: Text('Off')),
+                        ],
+                        onChanged: (f) => f == null ? null : change((n) => n.setFilter(a, f)),
+                      ),
                     ),
                   ),
                 ),
