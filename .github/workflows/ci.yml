@@ -58,6 +58,10 @@ jobs:
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
+      - name: Use the newest Xcode 26 (connectivity_plus needs 26.1.1; macos-15 defaults to 16.4)
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
+          xcodebuild -version
       - name: Build TfnCore.xcframework
         working-directory: core
         run: |
