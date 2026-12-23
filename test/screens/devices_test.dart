@@ -38,6 +38,7 @@ void main() {
           ...fakeLink(link, events),
           deviceStoreProvider.overrideWithValue(store),
           httpClientProvider.overrideWithValue(network.client),
+          networkEventsProvider.overrideWithValue(const Stream.empty()),
         ],
         child: const MaterialApp(home: DevicesScreen()),
       ),
@@ -135,6 +136,32 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Battery 73%'), findsOneWidget);
+  });
+
+  testWidgets('a device that stops answering does not look connected', (tester) async {
+    onWifi();
+    await pumpApp(tester);
+    await tester.tap(find.text('TFN TEST'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Battery 73%'), findsOneWidget);
+    network.boards.clear();
+    await tester.fling(find.textContaining('Battery 73%'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Battery 73%'), findsNothing);
+    expect(find.textContaining('does not answer'), findsOneWidget);
+  });
+
+  testWidgets('says when the sections did not load', (tester) async {
+    final board = onWifi()..noPages = true;
+    await pumpApp(tester);
+    await tester.tap(find.text('TFN TEST'));
+    await tester.pumpAndSettle();
+    final retry = find.textContaining('pages did not load');
+    await tester.scrollUntilVisible(retry, 100, scrollable: find.byType(Scrollable).first);
+    board.noPages = false;
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.text('Files'), findsOneWidget);
   });
 
   testWidgets('a new open app on the board refreshes its screen', (tester) async {

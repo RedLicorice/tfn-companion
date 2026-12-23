@@ -11,13 +11,11 @@ class NoticesNotifier extends AsyncNotifier<Notices> {
   NoticesNotifier(this.id);
   final String id;
 
-  Future<PebbleApi> get _api async => (await ref.read(routeProvider(id).future)).api;
-
   @override
   Future<Notices> build() async => (await ref.watch(routeProvider(id).future)).api.notices();
 
   Future<void> setFilter(NoticeApp app, NoticeFilter f) async {
-    await (await _api).setFilter(app.id, f);
+    await onRoute(ref, id, (api) => api.setFilter(app.id, f));
     final now = state.value;
     if (!ref.mounted || now == null) return;
     state = AsyncData((
@@ -29,7 +27,7 @@ class NoticesNotifier extends AsyncNotifier<Notices> {
   }
 
   Future<void> setQuiet(QuietHours q) async {
-    final saved = await (await _api).setQuiet(q);
+    final saved = await onRoute(ref, id, (api) => api.setQuiet(q));
     final now = state.value;
     if (ref.mounted && now != null) state = AsyncData((apps: now.apps, quiet: saved));
   }
@@ -65,8 +63,10 @@ class NotificationsScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('iPhone notifications')),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(noticesProvider(deviceId).future).then((_) {}, onError: (_) {}),
-        child: switch (notices) {
-          AsyncValue(:final value?) => ListView(
+        child: DevicePane(
+          deviceId: deviceId,
+          value: notices,
+          builder: (value) => ListView(
             children: [
               SwitchListTile(
                 title: const Text('Do not disturb'),
@@ -108,13 +108,7 @@ class NotificationsScreen extends ConsumerWidget {
                 ),
             ],
           ),
-          AsyncValue(:final error?) => ListView(
-            children: [
-              ErrorPane(error: error, deviceId: deviceId, onRetry: () => ref.invalidate(routeProvider(deviceId))),
-            ],
-          ),
-          _ => const Center(child: CircularProgressIndicator()),
-        },
+        ),
       ),
     );
   }

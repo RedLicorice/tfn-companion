@@ -105,7 +105,12 @@ extension PebbleLink: CBPeripheralDelegate {
 
   func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
     delegate?.linkEvent()
-    guard let service = p.services?.first(where: { $0.uuid == Self.service }) else { return }
+    guard wanted else { return }
+    guard let service = p.services?.first(where: { $0.uuid == Self.service }) else {
+      // An error, or a firmware without BLE NET: say so instead of looking busy forever.
+      delegate?.link(self, closed: "service")
+      return
+    }
     if let chars = service.characteristics, adopt(chars) {
       subscribe()
     } else {
@@ -115,7 +120,11 @@ extension PebbleLink: CBPeripheralDelegate {
 
   func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
     delegate?.linkEvent()
-    guard service.uuid == Self.service, let chars = service.characteristics, adopt(chars) else { return }
+    guard service.uuid == Self.service, wanted else { return }
+    guard let chars = service.characteristics, adopt(chars) else {
+      delegate?.link(self, closed: "service")
+      return
+    }
     subscribe()
   }
 

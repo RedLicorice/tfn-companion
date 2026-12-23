@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -56,8 +57,25 @@ void main() {
       final a = api();
       await expectLater(save({'name': 'x', 'url': 'http://evil.example/x'}, a), throwsA(isA<BoardError>()));
       expect(requests, isEmpty);
+      await save({'name': 'x', 'url': '$page//evil.example/x'}, a);
+      expect(requests.single.url.host, '192.0.2.10');
       expect((await save({'name': '../../x', 'data': ''})).path, '${dir.path}/x');
       expect([fileName('..'), fileName(''), fileName('a/')], ['download', 'download', 'download']);
+    });
+
+    test('a transfer that stalls ends with an error', () async {
+      final a = PebbleApi(
+        Uri.parse('http://192.0.2.10'),
+        timeout: const Duration(milliseconds: 50),
+        client: MockClient.streaming((_, _) async {
+          final body = StreamController<List<int>>()..add([1]);
+          return http.StreamedResponse(body.stream, 200);
+        }),
+      );
+      await expectLater(
+        save({'name': 'x', 'url': '$page/f/x'}, a).timeout(const Duration(seconds: 2)),
+        throwsA(isA<Unreachable>()),
+      );
     });
 
     test('a refused file is an error, not a saved page', () async {

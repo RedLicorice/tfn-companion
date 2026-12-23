@@ -72,6 +72,14 @@ final class Central: NSObject {
     manager?.cancelPeripheralConnection(link.peripheral)
   }
 
+  private func dropAll() {
+    for link in links.values {
+      link.lost()
+      delegate?.link(link, state: .none)
+    }
+    links = [:]
+  }
+
   // MARK: Finding the boards
 
   private func find() {
@@ -112,16 +120,15 @@ final class Central: NSObject {
 extension Central: CBCentralManagerDelegate {
   func centralManagerDidUpdateState(_ central: CBCentralManager) {
     delegate?.linkEvent()
+    // Below poweredOn every connection is gone, and iOS may invalidate the peripheral objects too: start over from
+    // the saved ids at the next poweredOn.
+    if central.state != .poweredOn { dropAll() }
     switch central.state {
     case .poweredOn:
       delegate?.central(bt: .on)
       find()
     case .poweredOff:
       delegate?.central(bt: .off)
-      for link in links.values {
-        link.lost()
-        delegate?.link(link, state: .none)
-      }
     case .unauthorized:
       delegate?.central(bt: .unauthorized)
     case .unsupported:

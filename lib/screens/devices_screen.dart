@@ -5,6 +5,7 @@ import 'package:tfn_link/tfn_link.dart';
 import '../api/pebble_api.dart';
 import '../devices/devices.dart';
 import '../link/link_provider.dart';
+import 'common.dart';
 import 'device_screen.dart';
 import 'relay_screen.dart';
 
@@ -67,7 +68,7 @@ class _Empty extends StatelessWidget {
   );
 }
 
-class _DeviceTile extends StatelessWidget {
+class _DeviceTile extends ConsumerWidget {
   const _DeviceTile(this.row, {required this.relayOn});
 
   final DeviceRow row;
@@ -81,14 +82,26 @@ class _DeviceTile extends StatelessWidget {
       PebbleState.connected =>
         link.closedReason == null
             ? 'Bluetooth connected, starting'
+            : link.closedReason == 'service'
+            ? 'Its firmware has no Bluetooth network yet: update it'
             : 'Bluetooth connected, relay stopped (${link.closedReason})',
       PebbleState.connecting => 'Not in Bluetooth range',
       PebbleState.none => relayOn ? 'Bluetooth is off' : 'Bluetooth relay is off',
     };
   }
 
+  Future<void> _open(BuildContext context, WidgetRef ref) async {
+    try {
+      final device = row.device ?? await ref.read(devicesProvider.notifier).identify(row.link!.id, row.link!.name);
+      if (!context.mounted) return;
+      await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DeviceScreen(device.id)));
+    } on PebbleException catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final device = row.device;
     final name = device?.name ?? row.link?.name ?? '';
     final near = row.link?.state == PebbleState.relaying;
@@ -97,9 +110,7 @@ class _DeviceTile extends StatelessWidget {
       title: Text(name.isEmpty ? 'Unnamed device' : name),
       subtitle: Text(_state),
       trailing: device == null ? null : const Icon(Icons.chevron_right),
-      onTap: device == null
-          ? null
-          : () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DeviceScreen(device.id))),
+      onTap: device == null && !near ? null : () => _open(context, ref),
     );
   }
 }

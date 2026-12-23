@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:tfn_link/tfn_link.dart';
@@ -15,10 +17,28 @@ final httpClientProvider = Provider<http.Client Function()>((ref) => http.Client
 
 final devicesProvider = AsyncNotifierProvider<DevicesNotifier, List<Device>>(DevicesNotifier.new);
 
+/// Fires when the way to a device may have changed: another network, or the app is back from the background (iOS may
+/// have moved it to another network and closed its sockets).
+final networkEventsProvider = Provider<Stream<void>>((ref) {
+  final events = StreamController<void>.broadcast();
+  final network = Connectivity().onConnectivityChanged.listen((_) => events.add(null));
+  final app = AppLifecycleListener(onResume: () => events.add(null));
+  ref.onDispose(() {
+    network.cancel();
+    app.dispose();
+    events.close();
+  });
+  return events.stream;
+});
+
 /// The saved devices. A board that starts to relay over Bluetooth is asked who it is and joins the list, or its entry
 /// when the app already knows it by address.
 class DevicesNotifier extends AsyncNotifier<List<Device>> {
-  final _identifying = <String>{};
+  /// A board starts its web server just after its relay: one more try after this long, then only on a tap.
+  static Duration retryAfter = const Duration(seconds: 3);
+
+  /// The Bluetooth boards that relay now, so that only the change to it asks who they are.
+  var _relaying = <String>{};
 
   DeviceStore get _store => ref.read(deviceStoreProvider);
 
@@ -27,30 +47,51 @@ class DevicesNotifier extends AsyncNotifier<List<Device>> {
     final devices = await ref.watch(deviceStoreProvider).load();
     // After the list is there: identifying a board changes it.
     ref.listen(linkStatusProvider, (_, next) {
-      for (final p in next.value?.pebbles ?? const <PebbleStatus>[]) {
-        if (p.state == PebbleState.relaying) unawaited(_identify(p));
+      final now = {
+        for (final p in next.value?.pebbles ?? const <PebbleStatus>[])
+          if (p.state == PebbleState.relaying) p.id: p.name,
+      };
+      final started = now.keys.toSet().difference(_relaying);
+      _relaying = now.keys.toSet();
+      for (final ble in started) {
+        unawaited(_identifyNew(ble, now[ble]!));
       }
     }, fireImmediately: true);
     return devices;
   }
 
-  Future<void> _identify(PebbleStatus p) async {
-    if (!_identifying.add(p.id)) return;
-    PebbleApi? api;
+  Future<void> _identifyNew(String ble, String name) async {
+    if ((await future).any((d) => d.bleId == ble)) return;
     try {
-      final known = await future;
-      if (known.any((d) => d.bleId == p.id)) return;
-      final port = await ref.read(linkHostApiProvider).proxyPort(p.id);
-      api = PebbleApi(Uri.parse('http://127.0.0.1:$port'), client: ref.read(httpClientProvider)());
-      final id = await api.identity();
-      await _put(id, (d) => d?.copyWith(bleId: p.id) ?? Device(id: id, name: p.name, bleId: p.id));
+      await identify(ble, name);
     } on PebbleException {
-      // The next status of this board tries again.
+      final again = Completer<void>();
+      final timer = Timer(retryAfter, again.complete);
+      ref.onDispose(timer.cancel);
+      await again.future;
+      if (!ref.mounted || !_relaying.contains(ble)) return;
+      try {
+        await identify(ble, name);
+      } on PebbleException {
+        // The list shows it as not identified; a tap asks again.
+      }
+    }
+  }
+
+  /// Asks the relaying board [ble] who it is and saves it. Throws a [PebbleException] when it does not say.
+  Future<Device> identify(String ble, String name) async {
+    final int port;
+    try {
+      port = await ref.read(linkHostApiProvider).proxyPort(ble);
     } on PlatformException {
-      // The relay ended meanwhile.
+      throw const Unreachable('The Bluetooth link just ended. Try again.');
+    }
+    final api = PebbleApi(Uri.parse('http://127.0.0.1:$port'), client: ref.read(httpClientProvider)());
+    try {
+      final id = await api.identity();
+      return await _put(id, (d) => d?.copyWith(bleId: ble) ?? Device(id: id, name: name, bleId: ble));
     } finally {
-      api?.close();
-      _identifying.remove(p.id);
+      api.close();
     }
   }
 
@@ -64,8 +105,8 @@ class DevicesNotifier extends AsyncNotifier<List<Device>> {
       var name = '';
       try {
         name = (await api.info()).name;
-      } on PasswordNeeded {
-        // Its own page asks for the password; the name comes with the first answer.
+      } on PebbleException {
+        // It needs its password, or is slow: the name comes with the first answer on its own page.
       }
       final typed = base.hasPort && base.port != 80 ? '${base.host}:${base.port}' : base.host;
       return await _put(
@@ -136,7 +177,8 @@ final deviceRowsProvider = Provider<List<DeviceRow>>((ref) {
 typedef Route = ({PebbleApi api, bool bluetooth});
 
 /// Opens the best way to a device: an address when it answers in time with the right id (Wi-Fi is much faster), else
-/// Bluetooth. Asked again when the device, its Bluetooth link or its password change, and by `ref.invalidate`.
+/// Bluetooth. Asked again by `ref.invalidate` (a pull, a failed request), when the device's address or password
+/// change, and when a network event finds that the current way no longer leads to this device.
 final routeProvider = FutureProvider.autoDispose.family<Route, String>((ref, id) async {
   // The learned Wi-Fi address is only read: learning it must not open the route again.
   final wifi = (await ref.read(devicesProvider.future)).where((d) => d.id == id).firstOrNull?.wifi;
@@ -146,25 +188,35 @@ final routeProvider = FutureProvider.autoDispose.family<Route, String>((ref, id)
       return (address: d?.address, ble: d?.bleId);
     }),
   );
+  final password = await ref.watch(deviceStoreProvider).password(id);
+  final makeClient = ref.watch(httpClientProvider);
+
+  Route open(Uri base, {required bool bluetooth}) {
+    final api = PebbleApi(base, password: password, client: makeClient());
+    if (!ref.mounted) {
+      api.close();
+      return (api: api, bluetooth: bluetooth);
+    }
+    final events = ref.watch(networkEventsProvider).listen((_) async {
+      if (await _leadsTo(id, base, makeClient) || !ref.mounted) return;
+      ref.invalidateSelf();
+    });
+    ref.onDispose(() {
+      events.cancel();
+      api.close();
+    });
+    return (api: api, bluetooth: bluetooth);
+  }
+
+  final base = await _firstAnswering(id, {?wifi, ?target.address}, makeClient);
+  if (base != null) return open(base, bluetooth: false);
+
+  // Only now: a device on the network must not notice Bluetooth coming and going.
   final relaying = ref.watch(
     linkStatusProvider.select(
       (s) => s.value?.pebbles.any((p) => p.id == target.ble && p.state == PebbleState.relaying) ?? false,
     ),
   );
-  final password = await ref.watch(deviceStoreProvider).password(id);
-  final makeClient = ref.watch(httpClientProvider);
-
-  PebbleApi keep(PebbleApi api) {
-    if (ref.mounted) {
-      ref.onDispose(api.close);
-    } else {
-      api.close();
-    }
-    return api;
-  }
-
-  final base = await _firstAnswering(id, {?wifi, ?target.address}, makeClient);
-  if (base != null) return (api: keep(PebbleApi(base, password: password, client: makeClient())), bluetooth: false);
   if (relaying) {
     final int port;
     try {
@@ -172,32 +224,53 @@ final routeProvider = FutureProvider.autoDispose.family<Route, String>((ref, id)
     } on PlatformException {
       throw const Unreachable('The Bluetooth link just ended. Try again.');
     }
-    final api = PebbleApi(Uri.parse('http://127.0.0.1:$port'), password: password, client: makeClient());
-    return (api: keep(api), bluetooth: true);
+    final proxy = Uri.parse('http://127.0.0.1:$port');
+    if (await _leadsTo(id, proxy, makeClient, limit: const Duration(seconds: 10))) return open(proxy, bluetooth: true);
   }
   throw const Unreachable(
     'The device does not answer. Wake it, and check that it is in Bluetooth range or on the network.',
   );
 });
 
+/// Whether the device [id] answers at [base]. Asked without the password.
+Future<bool> _leadsTo(String id, Uri base, http.Client Function() makeClient, {Duration limit = routeLimit}) async {
+  final api = PebbleApi(base, client: makeClient());
+  try {
+    return await api.identity(limit: limit) == id;
+  } on PebbleException {
+    return false;
+  } finally {
+    api.close();
+  }
+}
+
+/// Runs [action]; when the device does not answer, the next request looks for another way to it.
+Future<T> onRoute<T>(Ref ref, String id, Future<T> Function(PebbleApi api) action) async {
+  final route = await ref.read(routeProvider(id).future);
+  try {
+    return await action(route.api);
+  } on Unreachable {
+    if (ref.mounted) ref.invalidate(routeProvider(id));
+    rethrow;
+  }
+}
+
 /// How long an address may take before Bluetooth is used instead.
 const routeLimit = Duration(seconds: 2);
 
 Future<Uri?> _firstAnswering(String id, Set<String> addresses, http.Client Function() makeClient) {
   final done = Completer<Uri?>();
-  var left = addresses.length;
+  final bases = [for (final a in addresses) ?parseAddress(a)];
+  var left = bases.length;
   if (left == 0) return Future.value();
-  for (final a in addresses) {
-    final base = parseAddress(a);
-    final api = PebbleApi(base ?? Uri(), client: makeClient());
-    api.identity(limit: routeLimit).then<Uri?>((found) => found == id ? base : null, onError: (_) => null).then((
-      found,
-    ) {
-      api.close();
-      left--;
-      if (done.isCompleted) return;
-      if (found != null || left == 0) done.complete(found);
-    });
+  for (final base in bases) {
+    unawaited(
+      _leadsTo(id, base, makeClient).then((right) {
+        left--;
+        if (done.isCompleted) return;
+        if (right || left == 0) done.complete(right ? base : null);
+      }),
+    );
   }
   return done.future;
 }
@@ -225,8 +298,7 @@ class BoardNotifier extends AsyncNotifier<BoardState> {
 
   /// Runs a control and shows the levels the board answers with.
   Future<void> run(Future<BoardControls> Function(PebbleApi api) action) async {
-    final route = await ref.read(routeProvider(id).future);
-    final controls = await action(route.api);
+    final controls = await onRoute(ref, id, action);
     final now = state.value;
     if (ref.mounted && now != null) {
       state = AsyncData((info: now.info, controls: controls, bluetooth: now.bluetooth));

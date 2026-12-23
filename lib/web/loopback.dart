@@ -40,6 +40,16 @@ class Loopback {
     unawaited(board.done.catchError((_) {}));
   }
 
+  /// Whether the port still accepts connections.
+  Future<bool> alive() async {
+    try {
+      (await Socket.connect(InternetAddress.loopbackIPv4, _server.port, timeout: const Duration(seconds: 2))).destroy();
+      return true;
+    } on SocketException {
+      return false;
+    }
+  }
+
   void _drop(Socket s) {
     if (_open.remove(s)) s.destroy();
   }

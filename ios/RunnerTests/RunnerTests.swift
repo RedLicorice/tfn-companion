@@ -308,6 +308,15 @@ final class StatusHubTests: XCTestCase {
     XCTAssertEqual(queue.sync { hub.status.pebbles[0].state }, .connected)
   }
 
+  func testABoardMetAgainStaysOneBoard() {
+    queue.sync {
+      hub.pebble(a) { $0.appId = "CLOCK" }
+      hub.add(a, name: "")
+    }
+    XCTAssertEqual(queue.sync { hub.status.pebbles.map(\.name) }, ["A", "B"])
+    XCTAssertEqual(queue.sync { hub.status.pebbles[0].appId }, "CLOCK")
+  }
+
   func testRemovedBoardIsGoneAndIgnored() {
     queue.sync {
       hub.remove(a)

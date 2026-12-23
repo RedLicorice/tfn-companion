@@ -27,6 +27,26 @@ void showError(BuildContext context, Object error) {
     ..showSnackBar(SnackBar(content: Text(describe(error))));
 }
 
+/// Shows what a device answered. An error replaces older data: a device that stopped answering must not look
+/// connected.
+class DevicePane<T> extends ConsumerWidget {
+  const DevicePane({required this.deviceId, required this.value, required this.builder, super.key});
+
+  final String deviceId;
+  final AsyncValue<T> value;
+  final Widget Function(T data) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => switch (value) {
+    AsyncValue(:final error?, isLoading: false) => ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [ErrorPane(error: error, deviceId: deviceId, onRetry: () => ref.invalidate(routeProvider(deviceId)))],
+    ),
+    AsyncValue(hasValue: true, :final value) => builder(value as T),
+    _ => const Center(child: CircularProgressIndicator()),
+  };
+}
+
 /// What went wrong, with the way out: the password, or another try.
 class ErrorPane extends ConsumerWidget {
   const ErrorPane({required this.error, required this.deviceId, required this.onRetry, super.key});

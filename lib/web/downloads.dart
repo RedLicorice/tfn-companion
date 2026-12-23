@@ -51,14 +51,14 @@ Future<File> saveDownload(
   }
   final url = Uri.parse(m['url'] as String);
   if (url.authority != page.authority) throw const BoardError('The page points to a file elsewhere.');
-  final response = await api.download(api.base.resolve(url.hasQuery ? '${url.path}?${url.query}' : url.path));
+  final response = await api.download(api.base.replace(path: url.path, query: url.hasQuery ? url.query : null));
   final query = url.queryParameters['path'];
   final named = m['name'] as String? ?? '';
   final file = File(
     '${directory.path}/${fileName(named.isNotEmpty ? named : (query ?? Uri.decodeComponent(url.path)))}',
   );
   try {
-    await response.stream.pipe(file.openWrite());
+    await response.stream.timeout(api.timeout).pipe(file.openWrite());
   } on Exception {
     throw const Unreachable('The device stopped in the middle of the file.');
   }

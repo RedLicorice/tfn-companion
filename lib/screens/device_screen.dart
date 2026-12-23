@@ -24,7 +24,8 @@ class DeviceScreen extends ConsumerWidget {
         if (device == null) return;
         final yes = await confirm(
           context,
-          'Remove ${device.name} from this app? It keeps its Bluetooth pairing with the iPhone.',
+          'Remove ${device.name} from this app? While it stays paired in the iOS Settings > Bluetooth, it comes back when '
+              'it connects.',
           'Remove',
         );
         if (!yes || !context.mounted) return;
@@ -55,13 +56,7 @@ class DeviceScreen extends ConsumerWidget {
           ref.invalidate(routeProvider(id));
           await ref.read(boardProvider(id).future).then((_) {}, onError: (_) {});
         },
-        child: switch (board) {
-          AsyncValue(:final value?) => _Body(id, value),
-          AsyncValue(:final error?) => ListView(
-            children: [ErrorPane(error: error, deviceId: id, onRetry: () => ref.invalidate(routeProvider(id)))],
-          ),
-          _ => const Center(child: CircularProgressIndicator()),
-        },
+        child: DevicePane(deviceId: id, value: board, builder: (value) => _Body(id, value)),
       ),
     );
   }
@@ -90,7 +85,7 @@ class _Body extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final info = board.info;
     final controls = board.controls;
-    final sections = ref.watch(sectionsProvider(id)).value ?? const <Section>[];
+    final sections = ref.watch(sectionsProvider(id));
     final known = {
       for (final d in ref.watch(devicesProvider).value ?? const []) ...[d.wifi, d.address],
     };
@@ -190,7 +185,15 @@ class _Body extends ConsumerWidget {
           onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => NotificationsScreen(id))),
         ),
         const Divider(),
-        for (final s in sections)
+        if (sections.hasError && !sections.isLoading)
+          ListTile(
+            leading: const Icon(Icons.refresh),
+            title: const Text('Its pages did not load. Tap to try again.'),
+            onTap: () => ref.invalidate(sectionsProvider(id)),
+          )
+        else if (!sections.hasValue)
+          const ListTile(leading: Icon(Icons.web), title: Text('Loading its pages…')),
+        for (final s in sections.value ?? const <Section>[])
           ListTile(
             leading: Icon(_icons[s.path] ?? Icons.web),
             title: Text(s.title),

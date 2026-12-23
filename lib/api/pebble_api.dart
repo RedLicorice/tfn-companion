@@ -262,6 +262,7 @@ class PebbleApi {
   /// The sections of the board's own page menu: each firmware lists what it has.
   Future<List<Section>> sections() async {
     final r = await _send(http.Request('GET', uri('/')));
+    if (r.statusCode != 200) throw BoardError('The device refused its page (${r.statusCode}).');
     return parseSections(utf8.decode(r.bodyBytes, allowMalformed: true));
   }
 
@@ -288,6 +289,8 @@ class PebbleApi {
 
   /// The bytes of a file the board serves, as they arrive.
   Future<http.StreamedResponse> download(Uri file) async {
+    // The password goes with it.
+    if (file.authority != base.authority) throw const BoardError('The file is not on this device.');
     final request = http.Request('GET', file)..headers.addAll(_auth);
     final http.StreamedResponse r;
     try {

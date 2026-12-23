@@ -214,7 +214,7 @@ struct PebbleStatus: Hashable, CustomStringConvertible {
   /// The Bluetooth name, "" when unknown.
   var name: String
   var state: PebbleState
-  /// Why the last relay ended ("bye", "version", "protocol", "stopped"), if it did.
+  /// Why the last relay ended ("bye", "version", "protocol", "stopped") or did not start ("subscribe", "service").
   var closedReason: String? = nil
   /// The board's Wi-Fi has an IP (from its STATE frame).
   var wifiIp: Bool

@@ -25,8 +25,9 @@ final class StatusHub {
     send()
   }
 
-  /// Adds a board, in the order the app met them.
+  /// Adds a board, in the order the app met them; a known one stays (Bluetooth was off and on).
   func add(_ id: UUID, name: String) {
+    guard index(id) == nil else { return }
     update {
       $0.pebbles.append(
         PebbleStatus(

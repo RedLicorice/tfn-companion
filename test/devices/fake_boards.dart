@@ -17,6 +17,7 @@ class FakeBoard {
   String? password;
   String wifi;
   bool asleep = false;
+  bool noPages = false;
   final List<http.Request> requests = [];
 
   Iterable<String> get paths => requests.map((r) => r.url.path);
@@ -35,7 +36,7 @@ class FakeBoard {
       '/api/ctl' => json(ctl),
       '/api/notify/apps' || '/api/notify/dnd' => json(notifyApps),
       '/api/locate' => json('{"ok":true}'),
-      '/' => json(nav),
+      '/' => noPages ? http.Response('{"ok":false,"msg":"busy"}', 500) : json(nav),
       _ => http.Response('Nothing matches the given URI', 404),
     });
   }

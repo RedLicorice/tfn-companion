@@ -17,14 +17,19 @@ void main() {
   late FakeLinkHostApi link;
   late MemoryStore store;
   late StreamController<LinkStatus> events;
+  late StreamController<void> changes;
 
   setUp(() {
+    changes = StreamController<void>.broadcast();
     network = FakeNetwork();
     link = FakeLinkHostApi();
     store = MemoryStore();
     events = StreamController<LinkStatus>.broadcast();
   });
-  tearDown(() => events.close());
+  tearDown(() {
+    events.close();
+    changes.close();
+  });
 
   Future<ProviderContainer> start() async {
     final c = ProviderContainer.test(
@@ -33,6 +38,7 @@ void main() {
         ...fakeLink(link, events),
         deviceStoreProvider.overrideWithValue(store),
         httpClientProvider.overrideWithValue(network.client),
+        networkEventsProvider.overrideWithValue(changes.stream),
       ],
     );
     c.listen(deviceRowsProvider, (_, _) {});
@@ -136,6 +142,86 @@ void main() {
     final c = await start();
     await expectLater(route(c), throwsA(isA<Unreachable>()));
     expect(stranger.requests.where((r) => r.headers.containsKey('Authorization')), isEmpty);
+  });
+
+  test('the network changes and the address now is another machine: the password stays here', () async {
+    store
+      ..devices = [const Device(id: boardId, name: 'T', wifi: '192.0.2.10', bleId: bleId)]
+      ..passwords[boardId] = 'secret';
+    network.boards['192.0.2.10'] = FakeBoard(password: 'secret');
+    relay(FakeBoard(password: 'secret'));
+    link.current = linkStatus(pebbles: [pebble()]);
+    final c = await start();
+    expect((await route(c)).bluetooth, isFalse);
+    final stranger = network.boards['192.0.2.10'] = FakeBoard(id: 'ffff000000000001');
+    changes.add(null);
+    await pumpEventQueue();
+    expect((await c.read(routeProvider(boardId).future)).bluetooth, isTrue);
+    expect(stranger.requests.where((r) => r.headers.containsKey('Authorization')), isEmpty);
+  });
+
+  test('a network event keeps a route that still works', () async {
+    store.devices = [const Device(id: boardId, name: 'T', wifi: '192.0.2.10')];
+    network.boards['192.0.2.10'] = FakeBoard();
+    final c = await start();
+    final before = await route(c);
+    changes.add(null);
+    await pumpEventQueue();
+    expect(identical((await c.read(routeProvider(boardId).future)).api, before.api), isTrue);
+  });
+
+  test('Bluetooth coming and going does not disturb a device on the network', () async {
+    store.devices = [const Device(id: boardId, name: 'T', wifi: '192.0.2.10', bleId: bleId)];
+    network.boards['192.0.2.10'] = FakeBoard();
+    relay(FakeBoard());
+    link.current = linkStatus(pebbles: [pebble()]);
+    final c = await start();
+    final before = await route(c);
+    events.add(linkStatus(pebbles: [pebble(state: PebbleState.connecting)]));
+    await pumpEventQueue();
+    expect(identical((await c.read(routeProvider(boardId).future)).api, before.api), isTrue);
+  });
+
+  test('a failed control looks for another way', () async {
+    store.devices = [const Device(id: boardId, name: 'T', wifi: '192.0.2.10', bleId: bleId)];
+    network.boards['192.0.2.10'] = FakeBoard();
+    relay(FakeBoard());
+    link.current = linkStatus(pebbles: [pebble()]);
+    final c = await start();
+    c.listen(boardProvider(boardId), (_, _) {});
+    expect((await c.read(boardProvider(boardId).future)).bluetooth, isFalse);
+    network.boards.remove('192.0.2.10');
+    await expectLater(
+      c.read(boardProvider(boardId).notifier).run((api) => api.setVolume(1)),
+      throwsA(isA<Unreachable>()),
+    );
+    expect((await c.read(boardProvider(boardId).future)).bluetooth, isTrue);
+  });
+
+  test('a Bluetooth link that leads to another board is not used', () async {
+    store
+      ..devices = [const Device(id: boardId, name: 'T', bleId: bleId)]
+      ..passwords[boardId] = 'secret';
+    final other = FakeBoard(id: 'ffff000000000001');
+    relay(other);
+    link.current = linkStatus(pebbles: [pebble()]);
+    final c = await start();
+    await expectLater(route(c), throwsA(isA<Unreachable>()));
+    expect(other.requests.where((r) => r.headers.containsKey('Authorization')), isEmpty);
+  });
+
+  test('a board that does not say who it is is asked twice, not for ever', () async {
+    final c = await start();
+    final silent = FakeBoard(id: '');
+    relay(silent);
+    DevicesNotifier.retryAfter = Duration.zero;
+    for (var i = 0; i < 10; i++) {
+      events.add(linkStatus(pebbles: [pebble(bytesIn: i)]));
+      await pumpEventQueue();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(silent.requests, hasLength(2));
+    expect(c.read(deviceRowsProvider).single.device, isNull);
   });
 
   test('uses the saved password', () async {

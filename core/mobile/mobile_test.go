@@ -38,6 +38,27 @@ func TestSetVPNPrefixesRejectsGarbage(t *testing.T) {
 	}
 }
 
+func TestProxyPortComesBack(t *testing.T) {
+	r := newTestRelay(t)
+	if _, err := r.ProxyPort(); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.ln.Close() // iOS reclaims the listening sockets of a suspended app
+	ended := r.served
+	r.mu.Unlock()
+	<-ended
+	p, err := r.ProxyPort()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(p)))
+	if err != nil {
+		t.Fatalf("no proxy after its listener died: %v", err)
+	}
+	c.Close()
+}
+
 func TestProxyPortStable(t *testing.T) {
 	r := newTestRelay(t)
 	a, err := r.ProxyPort()

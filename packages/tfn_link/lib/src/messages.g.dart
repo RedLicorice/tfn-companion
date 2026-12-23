@@ -145,7 +145,7 @@ class PebbleStatus {
 
   PebbleState state;
 
-  /// Why the last relay ended ("bye", "version", "protocol", "stopped"), if it did.
+  /// Why the last relay ended ("bye", "version", "protocol", "stopped") or did not start ("subscribe", "service").
   String? closedReason;
 
   /// The board's Wi-Fi has an IP (from its STATE frame).
