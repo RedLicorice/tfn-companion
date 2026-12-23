@@ -138,6 +138,9 @@ class QuietHours {
 
 typedef Notices = ({List<NoticeApp> apps, QuietHours quiet});
 
+/// The cookie of a login to a board's web pages.
+typedef Session = ({String name, String value});
+
 /// A page of the board's own menu, as the firmware has it.
 typedef Section = ({String title, String path});
 
@@ -287,14 +290,15 @@ class PebbleApi {
     ];
   }
 
-  /// A session cookie for the web view ("tfn_s"), null when the board has no password.
-  Future<String?> login() async {
+  /// The session cookie for the web view, null when the board has no password. Its name is the firmware's to choose.
+  Future<Session?> login() async {
     if (password == null) return null;
     final request = http.Request('POST', uri('/login'))
       ..followRedirects = false
       ..bodyFields = {'p': password!, 'next': '/'};
     final r = await _send(request, auth: false);
-    return RegExp('tfn_s=([^;]+)').firstMatch(r.headers['set-cookie'] ?? '')?.group(1);
+    final cookie = RegExp(r'^\s*([^=;\s]+)=([^;]+)').firstMatch(r.headers['set-cookie'] ?? '');
+    return cookie == null ? null : (name: cookie.group(1)!, value: cookie.group(2)!);
   }
 
   /// The bytes of a file the board serves, as they arrive.

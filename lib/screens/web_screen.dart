@@ -14,7 +14,7 @@ import '../web/downloads.dart';
 import '../web/loopback.dart';
 import 'common.dart';
 
-typedef WebAccess = ({Uri base, PebbleApi api, String? session});
+typedef WebAccess = ({Uri base, PebbleApi api, Session? session});
 
 /// Where the web view finds a board: always a 127.0.0.1 port, with a session when the board has a password.
 final webAccessProvider = FutureProvider.autoDispose.family<WebAccess, String>((ref, id) async {
@@ -117,7 +117,7 @@ class _PageState extends State<_Page> {
     final session = widget.access.session;
     if (session != null) {
       await WebViewCookieManager().setCookie(
-        WebViewCookie(name: 'tfn_s', value: session, domain: widget.access.base.host),
+        WebViewCookie(name: session.name, value: session.value, domain: widget.access.base.host),
       );
     }
     await _load();
