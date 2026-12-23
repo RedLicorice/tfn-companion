@@ -1,11 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'link/pebble_screen.dart';
+import 'screens/devices_screen.dart';
 
-void main() => runApp(const ProviderScope(child: TfnCompanionApp()));
+// No automatic retries: the user or the board's next event asks again.
+void main() => runApp(ProviderScope(retry: (_, _) => null, child: const TfnCompanionApp()));
 
-/// The companion app of the TFN OS pebble.
+/// The companion app of the user's TFN OS devices.
 class TfnCompanionApp extends StatelessWidget {
   const TfnCompanionApp({super.key});
 
@@ -17,7 +18,7 @@ class TfnCompanionApp extends StatelessWidget {
       darkTheme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal, brightness: Brightness.dark),
       ),
-      home: const PebbleScreen(),
+      home: const DevicesScreen(),
     );
   }
 }

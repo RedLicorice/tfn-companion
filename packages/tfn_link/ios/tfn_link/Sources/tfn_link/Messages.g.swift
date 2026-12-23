@@ -197,7 +197,7 @@ enum BtState: Int, CaseIterable {
   case on = 4
 }
 
-/// How far the app got with the pebble.
+/// How far the app got with a board. none: known, but Bluetooth or the relay is off.
 enum PebbleState: Int, CaseIterable {
   case none = 0
   case connecting = 1
@@ -205,77 +205,126 @@ enum PebbleState: Int, CaseIterable {
   case relaying = 3
 }
 
+/// One board connected (or known) over Bluetooth.
+///
 /// Generated class from Pigeon that represents data sent in messages.
-struct LinkStatus: Hashable, CustomStringConvertible {
-  var bt: BtState
-  var pebble: PebbleState
-  /// Why the last relay ended ("bye", "version", "protocol", "stopped"), if it did.
+struct PebbleStatus: Hashable, CustomStringConvertible {
+  /// iOS's identifier of the Bluetooth peripheral.
+  var id: String
+  /// The Bluetooth name, "" when unknown.
+  var name: String
+  var state: PebbleState
+  /// Why the last relay ended ("bye", "version", "protocol", "stopped") or did not start ("subscribe", "service").
   var closedReason: String? = nil
-  /// The pebble's Wi-Fi has an IP (from its STATE frame).
+  /// The board's Wi-Fi has an IP (from its STATE frame).
   var wifiIp: Bool
-  /// The app open on the pebble, "" for none.
+  /// The app open on the board, "" for none.
   var appId: String
   var bytesIn: Int64
   var bytesOut: Int64
-  /// The silent audio session keeps the app awake.
-  var live: Bool
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
-  static func fromList(_ pigeonVar_list: [Any?]) -> LinkStatus? {
-    let bt = pigeonVar_list[0] as! BtState
-    let pebble = pigeonVar_list[1] as! PebbleState
-    let closedReason: String? = nilOrValue(pigeonVar_list[2])
-    let wifiIp = pigeonVar_list[3] as! Bool
-    let appId = pigeonVar_list[4] as! String
-    let bytesIn = pigeonVar_list[5] as! Int64
-    let bytesOut = pigeonVar_list[6] as! Int64
-    let live = pigeonVar_list[7] as! Bool
+  static func fromList(_ pigeonVar_list: [Any?]) -> PebbleStatus? {
+    let id = pigeonVar_list[0] as! String
+    let name = pigeonVar_list[1] as! String
+    let state = pigeonVar_list[2] as! PebbleState
+    let closedReason: String? = nilOrValue(pigeonVar_list[3])
+    let wifiIp = pigeonVar_list[4] as! Bool
+    let appId = pigeonVar_list[5] as! String
+    let bytesIn = pigeonVar_list[6] as! Int64
+    let bytesOut = pigeonVar_list[7] as! Int64
 
-    return LinkStatus(
-      bt: bt,
-      pebble: pebble,
+    return PebbleStatus(
+      id: id,
+      name: name,
+      state: state,
       closedReason: closedReason,
       wifiIp: wifiIp,
       appId: appId,
       bytesIn: bytesIn,
-      bytesOut: bytesOut,
-      live: live
+      bytesOut: bytesOut
     )
   }
   func toList() -> [Any?] {
     return [
-      bt,
-      pebble,
+      id,
+      name,
+      state,
       closedReason,
       wifiIp,
       appId,
       bytesIn,
       bytesOut,
+    ]
+  }
+  static func == (lhs: PebbleStatus, rhs: PebbleStatus) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return MessagesPigeonInternal.deepEquals(lhs.id, rhs.id) && MessagesPigeonInternal.deepEquals(lhs.name, rhs.name) && MessagesPigeonInternal.deepEquals(lhs.state, rhs.state) && MessagesPigeonInternal.deepEquals(lhs.closedReason, rhs.closedReason) && MessagesPigeonInternal.deepEquals(lhs.wifiIp, rhs.wifiIp) && MessagesPigeonInternal.deepEquals(lhs.appId, rhs.appId) && MessagesPigeonInternal.deepEquals(lhs.bytesIn, rhs.bytesIn) && MessagesPigeonInternal.deepEquals(lhs.bytesOut, rhs.bytesOut)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("PebbleStatus")
+    MessagesPigeonInternal.deepHash(value: id, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: name, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: state, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: closedReason, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: wifiIp, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: appId, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: bytesIn, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: bytesOut, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "PebbleStatus(id: \(String(describing: id)), name: \(String(describing: name)), state: \(String(describing: state)), closedReason: \(String(describing: closedReason)), wifiIp: \(String(describing: wifiIp)), appId: \(String(describing: appId)), bytesIn: \(String(describing: bytesIn)), bytesOut: \(String(describing: bytesOut)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct LinkStatus: Hashable, CustomStringConvertible {
+  var bt: BtState
+  /// The silent audio session keeps the app awake.
+  var live: Bool
+  var pebbles: [PebbleStatus]
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> LinkStatus? {
+    let bt = pigeonVar_list[0] as! BtState
+    let live = pigeonVar_list[1] as! Bool
+    let pebbles = pigeonVar_list[2] as! [PebbleStatus]
+
+    return LinkStatus(
+      bt: bt,
+      live: live,
+      pebbles: pebbles
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      bt,
       live,
+      pebbles,
     ]
   }
   static func == (lhs: LinkStatus, rhs: LinkStatus) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return MessagesPigeonInternal.deepEquals(lhs.bt, rhs.bt) && MessagesPigeonInternal.deepEquals(lhs.pebble, rhs.pebble) && MessagesPigeonInternal.deepEquals(lhs.closedReason, rhs.closedReason) && MessagesPigeonInternal.deepEquals(lhs.wifiIp, rhs.wifiIp) && MessagesPigeonInternal.deepEquals(lhs.appId, rhs.appId) && MessagesPigeonInternal.deepEquals(lhs.bytesIn, rhs.bytesIn) && MessagesPigeonInternal.deepEquals(lhs.bytesOut, rhs.bytesOut) && MessagesPigeonInternal.deepEquals(lhs.live, rhs.live)
+    return MessagesPigeonInternal.deepEquals(lhs.bt, rhs.bt) && MessagesPigeonInternal.deepEquals(lhs.live, rhs.live) && MessagesPigeonInternal.deepEquals(lhs.pebbles, rhs.pebbles)
   }
 
   func hash(into hasher: inout Hasher) {
     hasher.combine("LinkStatus")
     MessagesPigeonInternal.deepHash(value: bt, hasher: &hasher)
-    MessagesPigeonInternal.deepHash(value: pebble, hasher: &hasher)
-    MessagesPigeonInternal.deepHash(value: closedReason, hasher: &hasher)
-    MessagesPigeonInternal.deepHash(value: wifiIp, hasher: &hasher)
-    MessagesPigeonInternal.deepHash(value: appId, hasher: &hasher)
-    MessagesPigeonInternal.deepHash(value: bytesIn, hasher: &hasher)
-    MessagesPigeonInternal.deepHash(value: bytesOut, hasher: &hasher)
     MessagesPigeonInternal.deepHash(value: live, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: pebbles, hasher: &hasher)
   }
 
   public var description: String {
-    return "LinkStatus(bt: \(String(describing: bt)), pebble: \(String(describing: pebble)), closedReason: \(String(describing: closedReason)), wifiIp: \(String(describing: wifiIp)), appId: \(String(describing: appId)), bytesIn: \(String(describing: bytesIn)), bytesOut: \(String(describing: bytesOut)), live: \(String(describing: live)))"
+    return "LinkStatus(bt: \(String(describing: bt)), live: \(String(describing: live)), pebbles: \(String(describing: pebbles)))"
   }
 }
 
@@ -356,8 +405,10 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 131:
-      return LinkStatus.fromList(self.readValue() as! [Any?])
+      return PebbleStatus.fromList(self.readValue() as! [Any?])
     case 132:
+      return LinkStatus.fromList(self.readValue() as! [Any?])
+    case 133:
       return LinkSettings.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -373,11 +424,14 @@ private class MessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? PebbleState {
       super.writeByte(130)
       super.writeValue(value.rawValue)
-    } else if let value = value as? LinkStatus {
+    } else if let value = value as? PebbleStatus {
       super.writeByte(131)
       super.writeValue(value.toList())
-    } else if let value = value as? LinkSettings {
+    } else if let value = value as? LinkStatus {
       super.writeByte(132)
+      super.writeValue(value.toList())
+    } else if let value = value as? LinkSettings {
+      super.writeByte(133)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -405,8 +459,10 @@ protocol LinkHostApi {
   func settings() throws -> LinkSettings
   /// Fails with code "vpn_prefixes" when a prefix is not a CIDR; nothing changes then.
   func setSettings(settings: LinkSettings) throws
-  /// A 127.0.0.1 port reaching the pebble's web server. Fails with code "no_relay" unless relaying.
-  func proxyPort() throws -> Int64
+  /// A 127.0.0.1 port reaching the web server of pebble [id]. Fails with code "no_relay" unless relaying.
+  func proxyPort(id: String) throws -> Int64
+  /// Stops looking for pebble [id]. It comes back when iOS connects to it again.
+  func forget(id: String) throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -457,12 +513,14 @@ class LinkHostApiSetup {
     } else {
       setSettingsChannel.setMessageHandler(nil)
     }
-    /// A 127.0.0.1 port reaching the pebble's web server. Fails with code "no_relay" unless relaying.
+    /// A 127.0.0.1 port reaching the web server of pebble [id]. Fails with code "no_relay" unless relaying.
     let proxyPortChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.tfn_link.LinkHostApi.proxyPort\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
-      proxyPortChannel.setMessageHandler { _, reply in
+      proxyPortChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
         do {
-          let result = try api.proxyPort()
+          let result = try api.proxyPort(id: idArg)
           reply(wrapResult(result))
         } catch {
           reply(wrapError(error))
@@ -470,6 +528,22 @@ class LinkHostApiSetup {
       }
     } else {
       proxyPortChannel.setMessageHandler(nil)
+    }
+    /// Stops looking for pebble [id]. It comes back when iOS connects to it again.
+    let forgetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.tfn_link.LinkHostApi.forget\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      forgetChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
+        do {
+          try api.forget(id: idArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      forgetChannel.setMessageHandler(nil)
     }
   }
 }

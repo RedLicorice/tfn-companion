@@ -34,6 +34,8 @@ type Relay struct {
 	reach policy.Reach
 	vpn   []netip.Prefix
 	ln    net.Listener
+	// served closes when the proxy on ln has ended.
+	served chan struct{}
 }
 
 // NewRelay creates a relay reporting to link. Call Start once BLE NET tx is subscribed.
@@ -124,8 +126,19 @@ func (m *Relay) ProxyPort() (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		m.ln = ln
-		go m.r.ServeProxy(ln, webPort)
+		served := make(chan struct{})
+		m.ln, m.served = ln, served
+		go func() {
+			m.r.ServeProxy(ln, webPort)
+			// iOS can reclaim the listener of a suspended app: the next call opens a new one.
+			m.mu.Lock()
+			ln.Close()
+			if m.ln == ln {
+				m.ln = nil
+			}
+			m.mu.Unlock()
+			close(served)
+		}()
 	}
 	return m.ln.Addr().(*net.TCPAddr).Port, nil
 }

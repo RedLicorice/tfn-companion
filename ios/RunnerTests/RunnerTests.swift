@@ -257,30 +257,37 @@ final class StatusHubTests: XCTestCase {
   private let queue = DispatchQueue(label: "test.hub")
   private var sent: [LinkStatus] = []
   private var hub: StatusHub!
+  private let a = UUID()
+  private let b = UUID()
 
   override func setUp() {
     sent = []
     hub = StatusHub(queue: queue, counterDelay: 0.05)
-    queue.sync { hub.sink = { [unowned self] in self.sent.append($0) } }
+    queue.sync {
+      hub.add(a, name: "A")
+      hub.add(b, name: "B")
+      hub.sink = { [unowned self] in self.sent.append($0) }
+    }
   }
 
   func testStateSentAtOnce() {
-    queue.sync { hub.update { $0.pebble = .relaying } }
+    queue.sync { hub.pebble(b) { $0.state = .relaying } }
     XCTAssertEqual(sent.count, 1)
-    XCTAssertEqual(sent.last?.pebble, .relaying)
+    XCTAssertEqual(sent.last?.pebbles.map(\.state), [PebbleState.none, .relaying], "only that board changes")
   }
 
   func testUnchangedStateNotSent() {
     queue.sync {
-      hub.update { $0.pebble = .relaying }
-      hub.update { $0.pebble = .relaying }
+      hub.pebble(a) { $0.state = .relaying }
+      hub.pebble(a) { $0.state = .relaying }
     }
     XCTAssertEqual(sent.count, 1)
   }
 
   func testCountersCoalesced() {
     queue.sync {
-      for i in 1...10 { hub.counters(bytesIn: i, bytesOut: 2 * i) }
+      for i in 1...10 { hub.counters(a, bytesIn: i, bytesOut: 2 * i) }
+      hub.counters(b, bytesIn: 5, bytesOut: 6)
     }
     XCTAssertEqual(sent.count, 0)
     let done = expectation(description: "coalesced send")
@@ -288,31 +295,84 @@ final class StatusHubTests: XCTestCase {
     wait(for: [done], timeout: 2)
     queue.sync {}
     XCTAssertEqual(sent.count, 1)
-    XCTAssertEqual(sent.last?.bytesIn, 10)
-    XCTAssertEqual(sent.last?.bytesOut, 20)
+    XCTAssertEqual(sent.last?.pebbles.map(\.bytesIn), [10, 5])
+    XCTAssertEqual(sent.last?.pebbles.map(\.bytesOut), [20, 6])
   }
 
   func testNothingSentWithoutListener() {
     queue.sync {
       hub.sink = nil
-      hub.update { $0.pebble = .connected }
+      hub.pebble(a) { $0.state = .connected }
     }
     XCTAssertTrue(sent.isEmpty)
-    XCTAssertEqual(queue.sync { hub.status.pebble }, .connected)
+    XCTAssertEqual(queue.sync { hub.status.pebbles[0].state }, .connected)
+  }
+
+  func testABoardMetAgainStaysOneBoard() {
+    queue.sync {
+      hub.pebble(a) { $0.appId = "CLOCK" }
+      hub.add(a, name: "")
+    }
+    XCTAssertEqual(queue.sync { hub.status.pebbles.map(\.name) }, ["A", "B"])
+    XCTAssertEqual(queue.sync { hub.status.pebbles[0].appId }, "CLOCK")
+  }
+
+  func testRemovedBoardIsGoneAndIgnored() {
+    queue.sync {
+      hub.remove(a)
+      hub.pebble(a) { $0.state = .relaying }
+      hub.counters(a, bytesIn: 1, bytesOut: 1)
+    }
+    XCTAssertEqual(sent.count, 1)
+    XCTAssertEqual(sent.last?.pebbles.map(\.name), ["B"])
   }
 }
 
 final class LiveRuleTests: XCTestCase {
+  private func board(_ state: PebbleState, _ app: String = "") -> PebbleStatus {
+    PebbleStatus(
+      id: UUID().uuidString, name: "", state: state, closedReason: nil, wifiIp: false, appId: app, bytesIn: 0,
+      bytesOut: 0)
+  }
+
   func testStayLiveSurvivesReconnect() {
-    XCTAssertTrue(TfnLink.liveWanted(pebble: .connecting, appId: "", stayLive: true))
-    XCTAssertTrue(TfnLink.liveWanted(pebble: .connecting, appId: "MINERVA", stayLive: false))
+    XCTAssertTrue(TfnLink.liveWanted([board(.connecting)], stayLive: true))
+    XCTAssertTrue(TfnLink.liveWanted([board(.connecting, "MINERVA")], stayLive: false))
   }
 
   func testLiveRule() {
-    XCTAssertTrue(TfnLink.liveWanted(pebble: .relaying, appId: "MINERVA", stayLive: false))
-    XCTAssertTrue(TfnLink.liveWanted(pebble: .connected, appId: "", stayLive: true))
-    XCTAssertFalse(TfnLink.liveWanted(pebble: .relaying, appId: "WEATHER", stayLive: false))
-    XCTAssertFalse(TfnLink.liveWanted(pebble: PebbleState.none, appId: "", stayLive: true))
+    XCTAssertTrue(TfnLink.liveWanted([board(.relaying, "WEATHER"), board(.relaying, "MINERVA")], stayLive: false))
+    XCTAssertTrue(TfnLink.liveWanted([board(PebbleState.none), board(.connected)], stayLive: true))
+    XCTAssertFalse(TfnLink.liveWanted([board(.relaying, "WEATHER")], stayLive: false))
+    XCTAssertFalse(TfnLink.liveWanted([board(PebbleState.none)], stayLive: true))
+    XCTAssertFalse(TfnLink.liveWanted([], stayLive: true))
+  }
+}
+
+final class SavedPebblesTests: XCTestCase {
+  private var defaults: UserDefaults!
+
+  override func setUp() {
+    defaults = UserDefaults(suiteName: "SavedPebblesTests")
+    defaults.removePersistentDomain(forName: "SavedPebblesTests")
+  }
+
+  func testKeepsThePebbleOfTheFirstVersion() {
+    let old = UUID()
+    let new = UUID()
+    defaults.set(old.uuidString, forKey: "link.pebble")
+    let saved = SavedPebbles(defaults: defaults)
+    XCTAssertEqual(saved.ids, [old])
+    saved.add(new)
+    saved.add(new)
+    XCTAssertEqual(SavedPebbles(defaults: defaults).ids, [old, new])
+  }
+
+  func testForgottenStaysForgotten() {
+    let old = UUID()
+    defaults.set(old.uuidString, forKey: "link.pebble")
+    SavedPebbles(defaults: defaults).remove(old)
+    XCTAssertEqual(SavedPebbles(defaults: defaults).ids, [])
   }
 }
 
