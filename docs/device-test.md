@@ -21,10 +21,10 @@ What CI cannot test: real Bluetooth, background life, the iPhone link staying in
    "Live" shows while MINERVA is open (iOS may refuse it if the app is in the background: then it starts the next
    time the app comes forward).
 10. **Device page.** Open the pebble: battery, brightness, volume, Find it. Change a level: the pebble follows.
-11. **Web sections.** Open Files, Apps and Walkie. Download a file: the share sheet opens. Upload one. Delete it: the
-    question shows. Hold to talk in Walkie: iOS asks for the microphone once.
-12. **Bluetooth only.** Turn the pebble's Wi-Fi off and open it again: "Connected over Bluetooth", the same pages work,
-    slower.
+11. **Functions.** Files: open a folder, tap a file (the share sheet opens), upload one. Songs: play one, save it as MP3.
+    Apps: open one. Walkie: Listen, then hold to talk: iOS asks for the microphone once, and the pebble speaks.
+12. **Bluetooth only.** Turn the pebble's Wi-Fi off and open it again: "Connected over Bluetooth", the same functions
+    work, slower.
 13. **By address.** Add device with the pebble's Tailscale or Wi-Fi address: it stays one entry in the list.
 14. **Two devices.** Pair a second G-OS device: both show "Bluetooth connected" and each opens its own page.
 15. **Notifications.** Set an app to Off: its next notification does not reach the pebble.
