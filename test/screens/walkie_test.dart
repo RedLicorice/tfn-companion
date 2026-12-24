@@ -14,9 +14,10 @@ import '../api/recorded.dart';
 import 'harness.dart';
 
 class FakeSpeaker implements Speaker {
+  bool broken = false;
   final List<String> log = [];
   @override
-  Future<void> start() async => log.add('start');
+  Future<void> start() async => broken ? throw const FormatException() : log.add('start');
   @override
   void play(Uint8List pcm) => log.add('play ${pcm.length}');
   @override
@@ -183,6 +184,17 @@ void main() {
     expect(speaker.log.last, 'stop');
     await h.tap(find.text('Listen'));
     expect(sockets, hasLength(2));
+  });
+
+  testWidgets('a speaker that does not start gives the connection back', (tester) async {
+    final h = await open(tester);
+    speaker.broken = true;
+    await h.tap(find.text('Listen'));
+    expect(sockets.single.outgoing.isClosed, isTrue);
+    expect(find.text('The device did not open its sound.'), findsOneWidget);
+    speaker.broken = false;
+    await h.tap(find.text('Listen'));
+    expect(find.text('Listening'), findsOneWidget);
   });
 
   testWidgets('leaving ends the sound', (tester) async {

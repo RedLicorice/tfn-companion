@@ -18,7 +18,7 @@ final openPageProvider = Provider<Future<void> Function(Uri)>(
 );
 
 /// The account that an app of the device uses.
-class AccountScreen extends ConsumerWidget {
+class AccountScreen extends ConsumerStatefulWidget {
   const AccountScreen(this.deviceId, {required this.app, required this.name, super.key});
 
   final String deviceId;
@@ -26,29 +26,38 @@ class AccountScreen extends ConsumerWidget {
   final String name;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final key = accountProvider((device: deviceId, app: app));
+  ConsumerState<AccountScreen> createState() => _AccountScreenState();
+}
+
+class _AccountScreenState extends ConsumerState<AccountScreen> {
+  /// What the user typed and the device does not have yet: it stays when the device has to be reached again.
+  final Map<String, String> _typed = {};
+
+  @override
+  Widget build(BuildContext context) {
+    final key = accountProvider((device: widget.deviceId, app: widget.app));
     return DataScreen(
-      title: name,
-      deviceId: deviceId,
+      title: widget.name,
+      deviceId: widget.deviceId,
       data: key,
       builder: (account) => [
         if (account.status.isNotEmpty) ListTile(leading: const Icon(Icons.info_outline), title: Text(account.status)),
         if (account.help.isNotEmpty)
           Padding(padding: const EdgeInsets.all(16), child: LinkText(account.help, ref.read(openPageProvider))),
         // A new answer of the device starts the form over.
-        _Form(key: ObjectKey(account), deviceId: deviceId, app: app, account: account),
+        _Form(key: ObjectKey(account), deviceId: widget.deviceId, app: widget.app, account: account, typed: _typed),
       ],
     );
   }
 }
 
 class _Form extends ConsumerStatefulWidget {
-  const _Form({required this.deviceId, required this.app, required this.account, super.key});
+  const _Form({required this.deviceId, required this.app, required this.account, required this.typed, super.key});
 
   final String deviceId;
   final String app;
   final AppAccount account;
+  final Map<String, String> typed;
 
   @override
   ConsumerState<_Form> createState() => _FormState();
@@ -56,7 +65,7 @@ class _Form extends ConsumerStatefulWidget {
 
 class _FormState extends ConsumerState<_Form> {
   late final Map<String, TextEditingController> _text = {
-    for (final f in widget.account.fields) f.key: TextEditingController(text: f.value),
+    for (final f in widget.account.fields) f.key: TextEditingController(text: widget.typed[f.key] ?? f.value),
   };
   final Set<String> _shown = {};
 
@@ -73,7 +82,9 @@ class _FormState extends ConsumerState<_Form> {
       await action(ref.read(callProvider(widget.deviceId)));
       return true;
     });
-    if (sent == null || !mounted) return;
+    if (sent == null) return;
+    widget.typed.clear();
+    if (!mounted) return;
     say(context, done);
     ref.invalidate(accountProvider((device: widget.deviceId, app: widget.app)));
   }
@@ -82,15 +93,16 @@ class _FormState extends ConsumerState<_Form> {
     final text = _text[f.key]!;
     if (f.choices.isNotEmpty) {
       return DropdownButtonFormField<String>(
-        initialValue: f.choices.contains(f.value) ? f.value : null,
+        initialValue: f.choices.contains(text.text) ? text.text : null,
         decoration: InputDecoration(labelText: f.label),
         items: [for (final c in f.choices) DropdownMenuItem(value: c, child: Text(c))],
-        onChanged: (v) => text.text = v ?? '',
+        onChanged: (v) => widget.typed[f.key] = text.text = v ?? '',
       );
     }
     final shown = _shown.contains(f.key);
     return TextField(
       controller: text,
+      onChanged: (v) => widget.typed[f.key] = v,
       obscureText: f.secret && !shown,
       autocorrect: false,
       enableSuggestions: false,

@@ -136,7 +136,10 @@ class AppPackage {
   AppPackage._(this.id, this.files);
 
   /// In the order the board wants them.
-  static const _names = ['manifest.txt', 'app.elf', 'icon.bin', 'sig', 'watch.elf'];
+  static const _names = ['manifest.txt', 'app.elf', 'icon.bin', 'sig', 'watch.elf', _moreSignatures];
+
+  /// Optional: the device installs the app also when it does not take this file.
+  static const _moreSignatures = 'sigs';
 
   final String id;
   final List<Outgoing> files;
@@ -182,14 +185,18 @@ extension AppsApi on PebbleApi {
   Future<String> installApp(AppPackage app, Storage to, {Transfer? transfer}) async {
     final place = to == Storage.card ? 'card' : 'board';
     for (final f in app.files) {
-      await post(
-        '/api/apps',
-        query: {'op': 'put', 'id': app.id, 'file': f.name, 'place': place},
-        body: f.read(),
-        length: f.size,
-        what: f.name,
-        transfer: transfer,
-      );
+      try {
+        await post(
+          '/api/apps',
+          query: {'op': 'put', 'id': app.id, 'file': f.name, 'place': place},
+          body: f.read(),
+          length: f.size,
+          what: f.name,
+          transfer: transfer,
+        );
+      } on BoardError {
+        if (f.name != AppPackage._moreSignatures) rethrow;
+      }
     }
     return _op({'op': 'commit', 'id': app.id, 'place': place}, work: _checking);
   }

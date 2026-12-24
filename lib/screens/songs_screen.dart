@@ -131,6 +131,8 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
       );
       if (mounted) setState(() => _playing = (song: song, length: length, paused: false));
     } on Exception {
+      // The song before this one has stopped too.
+      if (mounted) setState(() => _playing = null);
       if (mounted) showError(context, const BoardError('The iPhone cannot play this file.'));
     }
   }
@@ -141,14 +143,14 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
     final share = ref.read(shareProvider);
     final link = ref.read(linkHostApiProvider);
     final mp3 = File('${wav.parent.path}/${_stem(wav.uri.pathSegments.last)}.mp3');
-    final made = await attempt(context, () async {
+    final made = await withProgress(context, (_) async {
       try {
         if (!mp3.existsSync()) await link.wavToMp3(wav.path, mp3.path);
         return true;
       } on PlatformException {
         throw const BoardError('This song cannot become an MP3. Save the WAV.');
       }
-    });
+    }, canCancel: false);
     if (made != null) await share(mp3);
   }
 

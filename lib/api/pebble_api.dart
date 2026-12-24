@@ -177,6 +177,9 @@ class PebbleApi {
   final Duration timeout;
   final http.Client _client;
 
+  /// The commands and transfers that run now.
+  int running = 0;
+
   void close() => _client.close();
 
   /// Spaces go as %20: parts of the firmware do not decode a '+'.

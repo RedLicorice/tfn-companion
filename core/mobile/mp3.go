@@ -35,13 +35,16 @@ func WavToMp3(wavPath, mp3Path string) error {
 	for i, s := range pcm.Data {
 		samples[i] = int16(s)
 	}
-	out, err := os.Create(mp3Path)
+	// The name appears with the whole file only.
+	part := mp3Path + ".part"
+	out, err := os.Create(part)
 	if err != nil {
 		return err
 	}
-	if err := mp3.NewEncoder(int(d.SampleRate), 1).Write(out, samples); err != nil {
-		out.Close()
+	defer os.Remove(part) // no longer there after the rename
+	err = mp3.NewEncoder(int(d.SampleRate), 1).Write(out, samples)
+	if err = errors.Join(err, out.Close()); err != nil {
 		return err
 	}
-	return out.Close()
+	return os.Rename(part, mp3Path)
 }

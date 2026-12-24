@@ -203,8 +203,11 @@ final routeProvider = FutureProvider.autoDispose.family<Route, String>((ref, id)
       return (api: api, bluetooth: bluetooth);
     }
     final events = ref.watch(networkEventsProvider).listen((_) async {
+      // The board answers one request at a time: it would seem gone in the middle of a transfer, and closing the way
+      // would end it. The transfer itself tells whether the way still works.
+      if (api.running > 0) return;
       final limit = bluetooth ? bluetoothTimeout : routeLimit;
-      if (await _leadsTo(id, base, makeClient, limit: limit) || !ref.mounted) return;
+      if (await _leadsTo(id, base, makeClient, limit: limit) || !ref.mounted || api.running > 0) return;
       ref.invalidateSelf();
     });
     ref.onDispose(() {
@@ -253,11 +256,14 @@ Future<bool> _leadsTo(String id, Uri base, http.Client Function() makeClient, {D
 /// Runs [action]; when the device does not answer, the next request looks for another way to it.
 Future<T> onRoute<T>(Ref ref, String id, Future<T> Function(PebbleApi api) action) async {
   final route = await ref.read(routeProvider(id).future);
+  route.api.running++;
   try {
     return await action(route.api);
   } on Unreachable {
     if (ref.mounted) ref.invalidate(routeProvider(id));
     rethrow;
+  } finally {
+    route.api.running--;
   }
 }
 

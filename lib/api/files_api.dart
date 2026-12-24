@@ -97,7 +97,9 @@ extension FilesApi on PebbleApi {
   /// Deletes a file of the board's own storage; of a WAV song also its MIDI file.
   Future<void> deleteFile(String path) async {
     // The firmware takes this address as it comes, and answers the same when there is no such file.
-    if (Uri.encodeFull(path) != path) throw const BoardError('The device cannot delete a file with this name.');
+    if (Uri.encodeFull(path) != path || path.contains(RegExp('[#?]'))) {
+      throw const BoardError('The device cannot delete a file with this name.');
+    }
     await command('/del$path');
   }
 

@@ -195,10 +195,14 @@ class _SoLoudSongPlayer implements SongPlayer {
   }
 
   @override
-  void setPaused(bool paused) => _engine.setPause(_handle!, paused);
+  void setPaused(bool paused) {
+    if (_handle case final h?) _engine.setPause(h, paused);
+  }
 
   @override
-  void seek(Duration to) => _engine.seek(_handle!, to);
+  void seek(Duration to) {
+    if (_handle case final h?) _engine.seek(h, to);
+  }
 
   @override
   Duration get position => switch (_handle) {
@@ -208,8 +212,8 @@ class _SoLoudSongPlayer implements SongPlayer {
 
   @override
   Future<void> stop() async {
-    if (_handle == null) return;
     _handle = null;
-    _engine.deinit();
+    // Also after a song that did not load.
+    if (_engine.isInitialized) _engine.deinit();
   }
 }

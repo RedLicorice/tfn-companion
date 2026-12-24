@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,13 +33,15 @@ class _GamepadScreenState extends ConsumerState<GamepadScreen> {
 
   Future<void> _save(PadConfig c) async {
     if (c.problem case final problem?) return say(context, problem);
+    final sent = c.toForm();
     final saved = await attempt(context, () async {
       await ref.read(callProvider(widget.deviceId))((api) => api.savePad(c));
       return true;
     });
     if (saved == null || !mounted) return;
     say(context, 'Saved. The device uses it now.');
-    setState(() => _changed = false);
+    // Something may have changed since.
+    setState(() => _changed = !mapEquals(sent, c.toForm()));
   }
 
   @override
@@ -64,10 +67,14 @@ class _GamepadScreenState extends ConsumerState<GamepadScreen> {
 
   Future<void> _wake() async {
     await attempt(context, () => ref.read(callProvider(widget.deviceId))((api) => api.openApp('GAMEPAD')));
+    // The device answers before the app has opened, and over the network nothing tells when it has.
+    await Future<void>.delayed(const Duration(seconds: 1));
     if (mounted) ref.invalidate(padProvider(widget.deviceId));
   }
 
-  List<Widget> _form(PadConfig c) {
+  List<Widget> _form(PadConfig answer) {
+    // What the user changed stays, also when the device had to be reached again.
+    final c = _changed ? _config! : answer;
     if (!c.loaded) {
       return [
         const Note('The device reads its gamepad settings when its GAMEPAD app opens, which has not happened yet.'),

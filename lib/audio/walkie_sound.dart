@@ -61,27 +61,33 @@ class WalkieSound extends Notifier<WalkieSoundState> {
   Future<WebSocketChannel> _connected() => _socket ??= _connect();
 
   Future<WebSocketChannel> _connect() async {
+    WebSocketChannel? socket;
     try {
       final api = (await ref.read(routeProvider(id).future)).api;
       final open = ref.read(soundSocketProvider);
       final speaker = ref.read(speakerProvider);
-      final socket = open(api.audioSocket, api.authorization);
+      socket = open(api.audioSocket, api.authorization);
       await socket.ready;
       await speaker.start();
       if (!ref.mounted) {
         await speaker.stop();
-        unawaited(socket.sink.close());
         throw const Unreachable();
       }
       socket.stream.listen(_hear, onDone: _lost, onError: (_) => _lost(), cancelOnError: true);
       return socket;
     } on PebbleException {
-      _socket = null;
+      _drop(socket);
       rethrow;
     } on Exception {
-      _socket = null;
+      _drop(socket);
       throw const Unreachable('The device did not open its sound.');
     }
+  }
+
+  /// The board has few connections: one that failed must not keep its place.
+  void _drop(WebSocketChannel? socket) {
+    _socket = null;
+    unawaited(socket?.sink.close().catchError((_) {}));
   }
 
   void _hear(Object? message) {

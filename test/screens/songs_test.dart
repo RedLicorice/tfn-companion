@@ -13,9 +13,11 @@ import 'harness.dart';
 class FakePlayer implements SongPlayer {
   final List<String> log = [];
   void Function()? onEnd;
+  bool broken = false;
 
   @override
   Future<Duration> play(File song, {required void Function() onEnd}) async {
+    if (broken) throw const FormatException();
     log.add('play ${song.readAsStringSync()}');
     this.onEnd = onEnd;
     return const Duration(seconds: 90);
@@ -78,6 +80,21 @@ void main() {
     expect(h.board.requests.where((r) => r.url.queryParameters['op'] == 'get'), hasLength(1));
     await tester.pumpWidget(const SizedBox());
     expect(player.log.last, 'stop');
+  });
+
+  testWidgets('a song that cannot play leaves no player behind', (tester) async {
+    final h = await open(tester);
+    await h.tap(find.text('beat.wav'));
+    expect(find.byTooltip('Pause'), findsOneWidget);
+    player.broken = true;
+    h.board.routes['/files'] = (r) => r.url.queryParameters['op'] == 'get'
+        ? http.Response('x', 200)
+        : json(exports.replaceFirst('alone.mid', 'other.wav'));
+    await tester.fling(find.text('alone.mid'), const Offset(0, 400), 1000);
+    await h.settle();
+    await h.tap(find.text('other.wav').first);
+    expect(find.textContaining('cannot play this file'), findsOneWidget);
+    expect(find.byTooltip('Pause'), findsNothing);
   });
 
   testWidgets('saves the WAV, an MP3 and the MIDI', (tester) async {

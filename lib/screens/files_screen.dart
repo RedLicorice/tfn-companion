@@ -34,9 +34,11 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
     if (here == null) return;
     final files = await ref.read(pickFilesProvider)();
     if (files.isEmpty || !mounted) return;
+    // Both storages are FAT: "SONG.WAV" and "song.wav" are one file.
+    final names = {for (final e in here.entries) e.name.toLowerCase()};
     final old = [
       for (final f in files)
-        if (here.entries.any((e) => e.name == f.name)) f.name,
+        if (names.contains(f.name.toLowerCase())) f.name,
     ];
     if (old.isNotEmpty && !await confirm(context, 'Replace ${old.join(', ')}?', 'Replace')) return;
     if (!mounted) return;

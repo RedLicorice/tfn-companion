@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:tfncompanion/api/apps_api.dart';
 import 'package:tfncompanion/api/pebble_api.dart';
@@ -79,6 +80,42 @@ void main() {
     await h.tap(find.descendant(of: find.byType(SimpleDialog), matching: find.text('Board')));
     expect(posts(h).map((q) => q['file'] ?? q['op']), ['manifest.txt', 'app.elf', 'icon.bin', 'commit']);
     expect(posts(h).last, {'op': 'commit', 'id': 'maze', 'place': 'board'});
+  });
+
+  testWidgets('more signatures are optional, every other file is not', (tester) async {
+    final h = await open(tester);
+    h.picked = [
+      for (final n in ['app.elf', 'sigs']) outgoing(n, [1]),
+      outgoing('manifest.txt', utf8.encode('id=maze\n')),
+    ];
+    var refused = 'sigs';
+    h.board.routes['/api/apps'] = (r) => json(
+      r.method != 'POST'
+          ? apps
+          : r.url.queryParameters['file'] == refused
+          ? '{"ok":false,"msg":"no"}'
+          : '{"ok":true,"msg":"done"}',
+    );
+    Future<void> install() async {
+      await h.tap(find.byTooltip('Install an app file'));
+      await h.tap(find.descendant(of: find.byType(SimpleDialog), matching: find.text('Board')));
+    }
+
+    await install();
+    expect(posts(h).map((q) => q['file'] ?? q['op']), ['manifest.txt', 'app.elf', 'sigs', 'commit']);
+    refused = 'app.elf';
+    await install();
+    expect(posts(h).last['file'], 'app.elf');
+  });
+
+  testWidgets('what was typed in an account stays when the save fails', (tester) async {
+    final h = await open(tester);
+    await choose(h, 'WEATHER', 'Account');
+    await tester.enterText(find.widgetWithText(TextField, 'Key'), 'long key');
+    h.board.routes['/app/weather'] = (r) => r.method == 'POST' ? throw http.ClientException('gone') : json(accountPage);
+    await h.tap(find.text('Save'));
+    expect(find.text('The device does not answer.'), findsOneWidget);
+    expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Key')).controller!.text, 'long key');
   });
 
   test('refuses files that are not one app for this kind of board', () async {

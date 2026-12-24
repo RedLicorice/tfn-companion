@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:tfncompanion/api/pad_api.dart';
 import 'package:tfncompanion/screens/gamepad_screen.dart';
@@ -37,6 +38,19 @@ void main() {
     expect(sent.bodyFields, {...PadConfig.fromJson(_decoded).toForm(), 'name': 'MY PAD', 'active': '0'});
     expect(find.textContaining('Saved.'), findsOneWidget);
     expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Save')).onPressed, isNull);
+  });
+
+  testWidgets('a save that fails keeps the changes', (tester) async {
+    final h = await open(tester);
+    await tester.enterText(find.byType(TextFormField).first, 'MY PAD');
+    await tester.pump();
+    h.board.routes['/api/pad'] = (r) => r.method == 'POST' ? throw http.ClientException('gone') : json(pad);
+    await h.tap(find.text('Save'));
+    expect(find.text('The device does not answer.'), findsOneWidget);
+    h.board.routes['/api/pad'] = (r) => json(r.method == 'POST' ? 'saved' : pad);
+    expect(find.text('MY PAD'), findsOneWidget);
+    await h.tap(find.text('Save'));
+    expect(h.asked('/api/pad').last.bodyFields['name'], 'MY PAD');
   });
 
   testWidgets('does not send what the device would refuse', (tester) async {

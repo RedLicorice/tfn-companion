@@ -67,6 +67,15 @@ void main() {
     expect(h.board.requests.last.url.queryParameters['op'], 'ls', reason: 'the list is read again');
   });
 
+  testWidgets('a name in other letters is the same file', (tester) async {
+    final h = await open(tester);
+    h.picked = [
+      outgoing('Notes.TXT', [1]),
+    ];
+    await h.tap(find.byTooltip('Upload here'));
+    expect(find.text('Replace Notes.TXT?'), findsOneWidget);
+  });
+
   testWidgets('a file that does not come whole is not shared', (tester) async {
     final h = await open(tester);
     h.board.routes['/files'] = (_) => http.Response('hel', 200, headers: {'x-file-size': '5'});
