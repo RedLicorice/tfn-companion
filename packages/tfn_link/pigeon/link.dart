@@ -91,6 +91,10 @@ abstract class LinkHostApi {
 
   /// Stops looking for pebble [id]. It comes back when iOS connects to it again.
   void forget(String id);
+
+  /// Encodes the WAV file at [wav] (24 kHz mono, as a board makes them) as a new MP3 file at [mp3].
+  @TaskQueue(type: TaskQueueType.serialBackgroundThread)
+  void wavToMp3(String wav, String mp3);
 }
 
 @FlutterApi()

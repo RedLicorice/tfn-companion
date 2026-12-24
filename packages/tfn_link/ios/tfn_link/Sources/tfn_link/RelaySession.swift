@@ -23,6 +23,11 @@ final class RelaySession {
     didSet { try? core?.apply(settings) }
   }
 
+  /// The app is on the screen: the board keeps the link fast. Told to every relay, and to the running one on a change.
+  var active = false {
+    didSet { if active != oldValue { core?.setActive(active) } }
+  }
+
   private let queue: DispatchQueue
   private unowned let writer: BleWriter
   private let makeCore: CoreFactory
@@ -63,6 +68,7 @@ final class RelaySession {
     pump = Pump(writer: writer, core: core)
     try? core.apply(settings)
     core.start()
+    if active { core.setActive(true) }
     delegate?.session(state: .relaying)
     if !first.isEmpty { onNotification(first) }
     drain()
@@ -168,6 +174,7 @@ final class GoRelay: RelayCore {
   }
 
   func start() { relay.start() }
+  func setActive(_ on: Bool) { relay.setActive(on) }
   func receive(_ data: Data) throws { try relay.receive(data) }
   func next(_ max: Int) -> Data? { relay.next(max) }
   func stop() { relay.stop() }

@@ -203,7 +203,11 @@ final routeProvider = FutureProvider.autoDispose.family<Route, String>((ref, id)
       return (api: api, bluetooth: bluetooth);
     }
     final events = ref.watch(networkEventsProvider).listen((_) async {
-      if (await _leadsTo(id, base, makeClient) || !ref.mounted) return;
+      // The board answers one request at a time: it would seem gone in the middle of a transfer, and closing the way
+      // would end it. The transfer itself tells whether the way still works.
+      if (api.running > 0) return;
+      final limit = bluetooth ? bluetoothTimeout : routeLimit;
+      if (await _leadsTo(id, base, makeClient, limit: limit) || !ref.mounted || api.running > 0) return;
       ref.invalidateSelf();
     });
     ref.onDispose(() {
@@ -252,13 +256,26 @@ Future<bool> _leadsTo(String id, Uri base, http.Client Function() makeClient, {D
 /// Runs [action]; when the device does not answer, the next request looks for another way to it.
 Future<T> onRoute<T>(Ref ref, String id, Future<T> Function(PebbleApi api) action) async {
   final route = await ref.read(routeProvider(id).future);
+  route.api.running++;
   try {
     return await action(route.api);
   } on Unreachable {
     if (ref.mounted) ref.invalidate(routeProvider(id));
     rethrow;
+  } finally {
+    route.api.running--;
   }
 }
+
+/// What a screen asks a device to do: `ref.read(callProvider(id))((api) => ...)`.
+typedef DeviceCall = Future<T> Function<T>(Future<T> Function(PebbleApi api) action);
+
+/// Lives on while a transfer runs that no widget watches. The way itself stays open as long as the screen of the device
+/// shows something from it.
+final callProvider = Provider.family<DeviceCall, String>(
+  (ref, id) =>
+      <T>(action) => onRoute(ref, id, action),
+);
 
 /// How long an answer may take. Over Bluetooth a sleeping device first has to wake its link: seconds for each packet.
 const networkTimeout = Duration(seconds: 15);
@@ -315,7 +332,7 @@ class BoardNotifier extends AsyncNotifier<BoardState> {
   }
 }
 
-/// The sections of the board's web pages.
+/// The functions that the firmware of the board has: its own menu.
 final sectionsProvider = FutureProvider.autoDispose.family<List<Section>, String>((ref, id) async {
   final route = await ref.watch(routeProvider(id).future);
   return route.api.sections();

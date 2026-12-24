@@ -28,6 +28,120 @@ void showError(BuildContext context, Object error) {
     ..showSnackBar(SnackBar(content: Text(describe(error))));
 }
 
+/// Runs [action] and shows why it failed; null then.
+Future<T?> attempt<T>(BuildContext context, Future<T> Function() action) async {
+  try {
+    return await action();
+  } on Cancelled {
+    return null;
+  } on Exception catch (e) {
+    if (context.mounted) showError(context, e);
+    return null;
+  }
+}
+
+void say(BuildContext context, String words) => ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(content: Text(words)));
+
+Future<bool> confirm(BuildContext context, String question, String yes) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: Text(question),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(yes)),
+        ],
+      ),
+    ) ??
+    false;
+
+/// A screen with one answer of a device: a pull asks again.
+class DataScreen<T> extends ConsumerWidget {
+  const DataScreen({
+    required this.title,
+    required this.deviceId,
+    required this.data,
+    required this.builder,
+    this.actions = const [],
+    this.header,
+    this.bottom,
+    super.key,
+  });
+
+  final String title;
+  final String deviceId;
+  final FutureProvider<T> data;
+  final List<Widget> Function(T data) builder;
+  final List<Widget> actions;
+
+  /// Stays above the answer, also while it loads.
+  final Widget? header;
+  final Widget? bottom;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+    appBar: AppBar(title: Text(title), actions: actions),
+    bottomNavigationBar: bottom,
+    body: Column(
+      children: [
+        ?header,
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => ref.refresh(data.future).then((_) {}, onError: (_) {}),
+            child: DevicePane(
+              deviceId: deviceId,
+              value: ref.watch(data),
+              builder: (value) => ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 24),
+                children: builder(value),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The title of a part of a list.
+class Heading extends StatelessWidget {
+  const Heading(this.text, {this.note, super.key});
+  final String text;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(text, style: theme.textTheme.titleMedium)),
+          if (note case final n?) Text(n, style: theme.textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+/// A quiet line of a list: an empty list, a hint.
+class Note extends StatelessWidget {
+  const Note(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+    ),
+  );
+}
+
 /// Shows what a device answered. An error replaces older data: a device that stopped answering must not look
 /// connected.
 class DevicePane<T> extends ConsumerWidget {

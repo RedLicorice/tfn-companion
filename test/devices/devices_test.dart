@@ -251,4 +251,25 @@ void main() {
     expect(store.passwords, isEmpty);
     expect(link.forgotten, [bleId]);
   });
+
+  test('a network event in the middle of a transfer leaves the way alone', () async {
+    store.devices = [const Device(id: boardId, name: 'TFN TEST', wifi: '192.0.2.10')];
+    final board = network.boards['192.0.2.10'] = FakeBoard();
+    final c = await start();
+    final way = await route(c);
+    final transfer = Completer<void>();
+    final done = c.read(callProvider(boardId))((api) => transfer.future);
+    await pumpEventQueue();
+    final before = board.requests.length;
+    network.boards.clear();
+    changes.add(null);
+    await pumpEventQueue();
+    expect(board.requests, hasLength(before));
+    expect((await route(c)).api, same(way.api));
+    transfer.complete();
+    await done;
+    changes.add(null);
+    await pumpEventQueue();
+    await expectLater(route(c), throwsA(anything), reason: 'after it, the check runs again');
+  });
 }

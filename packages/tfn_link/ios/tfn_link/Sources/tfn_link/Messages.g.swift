@@ -463,6 +463,8 @@ protocol LinkHostApi {
   func proxyPort(id: String) throws -> Int64
   /// Stops looking for pebble [id]. It comes back when iOS connects to it again.
   func forget(id: String) throws
+  /// Encodes the WAV file at [wav] (24 kHz mono, as a board makes them) as a new MP3 file at [mp3].
+  func wavToMp3(wav: String, mp3: String) throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -471,6 +473,11 @@ class LinkHostApiSetup {
   /// Sets up an instance of `LinkHostApi` to handle messages through the `binaryMessenger`.
   static func setUp(binaryMessenger: FlutterBinaryMessenger, api: LinkHostApi?, messageChannelSuffix: String = "") {
     let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    #if os(iOS)
+      let taskQueue = binaryMessenger.makeBackgroundTaskQueue?()
+    #else
+      let taskQueue: FlutterTaskQueue? = nil
+    #endif
     let statusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.tfn_link.LinkHostApi.status\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       statusChannel.setMessageHandler { _, reply in
@@ -544,6 +551,25 @@ class LinkHostApiSetup {
       }
     } else {
       forgetChannel.setMessageHandler(nil)
+    }
+    /// Encodes the WAV file at [wav] (24 kHz mono, as a board makes them) as a new MP3 file at [mp3].
+    let wavToMp3Channel = taskQueue == nil
+      ? FlutterBasicMessageChannel(name: "dev.flutter.pigeon.tfn_link.LinkHostApi.wavToMp3\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+      : FlutterBasicMessageChannel(name: "dev.flutter.pigeon.tfn_link.LinkHostApi.wavToMp3\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec, taskQueue: taskQueue)
+    if let api = api {
+      wavToMp3Channel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let wavArg = args[0] as! String
+        let mp3Arg = args[1] as! String
+        do {
+          try api.wavToMp3(wav: wavArg, mp3: mp3Arg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      wavToMp3Channel.setMessageHandler(nil)
     }
   }
 }

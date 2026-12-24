@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -46,6 +47,7 @@ class FakeLinkHostApi implements LinkHostApi {
   /// The proxy port of each relaying pebble.
   final Map<String, int> ports = {};
   final List<String> forgotten = [];
+  final List<(String, String)> encoded = [];
 
   /// When set, setSettings fails with this error code.
   String? failWith;
@@ -77,6 +79,13 @@ class FakeLinkHostApi implements LinkHostApi {
 
   @override
   Future<void> forget(String id) async => forgotten.add(id);
+
+  @override
+  Future<void> wavToMp3(String wav, String mp3) async {
+    if (failWith != null) throw PlatformException(code: failWith!);
+    File(mp3).writeAsStringSync('mp3 of ${File(wav).readAsStringSync()}');
+    encoded.add((wav, mp3));
+  }
 
   @override
   // ignore: non_constant_identifier_names

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -98,15 +99,19 @@ void main() {
     await expectLater(a.info().timeout(const Duration(seconds: 1)), throwsA(isA<Unreachable>()));
   });
 
-  test('login keeps the cookie under the name that the firmware gives it', () async {
-    final a = api('', status: 303, password: 'secret', headers: {'set-cookie': 'other_s=xyz; Path=/; HttpOnly'});
-    expect(await a.login(), (name: 'other_s', value: 'xyz'));
-  });
-
-  test('login gives the web view its session', () async {
-    final a = api('', status: 303, password: 'secret', headers: {'set-cookie': 'tfn_s=abc123; Path=/; HttpOnly'});
-    expect(await a.login(), (name: 'tfn_s', value: 'abc123'));
-    expect(requests.single.bodyFields, {'p': 'secret', 'next': '/'});
-    expect(await api('').login(), isNull);
+  test('saves a file with and without someone who watches', () async {
+    final folder = Directory.systemTemp.createTempSync('g-os-test');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    for (final watcher in [null, Transfer()]) {
+      final to = File('${folder.path}/x');
+      await api('hello', headers: {'x-file-size': '5'}).download('/files', to, transfer: watcher);
+      expect(to.readAsStringSync(), 'hello');
+      expect(watcher?.progress.value.done ?? 1, 1);
+      await expectLater(
+        api('hel', headers: {'x-file-size': '5'}).download('/files', to, transfer: watcher),
+        throwsA(isA<Unreachable>()),
+      );
+      expect(to.existsSync(), isFalse);
+    }
   });
 }

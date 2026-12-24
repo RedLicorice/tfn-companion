@@ -493,6 +493,24 @@ class LinkHostApi {
     )
     ;
   }
+
+  /// Encodes the WAV file at [wav] (24 kHz mono, as a board makes them) as a new MP3 file at [mp3].
+  Future<void> wavToMp3(String wav, String mp3) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.tfn_link.LinkHostApi.wavToMp3$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[wav, mp3]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
 }
 
 abstract class LinkEventsApi {

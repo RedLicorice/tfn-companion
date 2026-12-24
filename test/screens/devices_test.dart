@@ -72,7 +72,7 @@ void main() {
     expect(find.text('TFN TEST'), findsOneWidget);
   });
 
-  testWidgets('a device shows its state, its web sections and its neighbours', (tester) async {
+  testWidgets('a device shows its state, its functions and its neighbours', (tester) async {
     onWifi();
     await pumpApp(tester);
     await tester.tap(find.text('TFN TEST'));
@@ -151,12 +151,12 @@ void main() {
     expect(find.textContaining('does not answer'), findsOneWidget);
   });
 
-  testWidgets('says when the sections did not load', (tester) async {
+  testWidgets('says when the functions did not load', (tester) async {
     final board = onWifi()..noPages = true;
     await pumpApp(tester);
     await tester.tap(find.text('TFN TEST'));
     await tester.pumpAndSettle();
-    final retry = find.textContaining('pages did not load');
+    final retry = find.textContaining('functions did not load');
     await tester.scrollUntilVisible(retry, 100, scrollable: find.byType(Scrollable).first);
     board.noPages = false;
     await tester.tap(retry);
