@@ -278,6 +278,9 @@ class PebbleApi {
     return r.bodyBytes.isNotEmpty && r.bodyBytes.first == 0x7b ? _decode(r) : const {};
   }
 
+  /// A file on its way may stand still this long: the board's Wi-Fi often does, and then goes on.
+  static const _stall = Duration(seconds: 30);
+
   /// Bytes per second: a link slower than this counts as gone.
   static const _slowest = 4000;
 
@@ -408,7 +411,7 @@ class PebbleApi {
       final length = int.tryParse(r.headers['x-file-size'] ?? '') ?? r.contentLength ?? size;
       var got = 0;
       await r.stream
-          .timeout(timeout)
+          .timeout(_stall)
           .map((b) {
             transfer?._moved(what, got += b.length, length);
             return b;
