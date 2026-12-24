@@ -14,7 +14,7 @@ public final class TfnLink {
   private lazy var hub = StatusHub(queue: queue)
   private lazy var live = Live(queue: queue)
   private let grace = BackgroundGrace()
-  private var foreground: NSObjectProtocol?
+  private var screen: [NSObjectProtocol] = []
 
   private init() {}
 
@@ -31,12 +31,21 @@ public final class TfnLink {
       return true
     }
     guard first else { return }
-    // Stay live may only start in the foreground: retry each time the app comes forward.
-    foreground = NotificationCenter.default.addObserver(
-      forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil
-    ) { [weak self] _ in
-      guard let self else { return }
-      self.queue.async { self.updateLive() }
+    screen = [
+      NotificationCenter.default.addObserver(
+        forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil
+      ) { [weak self] _ in self?.onScreen(true) },
+      NotificationCenter.default.addObserver(
+        forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+      ) { [weak self] _ in self?.onScreen(false) },
+    ]
+  }
+
+  private func onScreen(_ on: Bool) {
+    queue.async { [self] in
+      central?.active = on
+      // Stay live may only start in the foreground: retry each time the app comes forward.
+      if on { updateLive() }
     }
   }
 

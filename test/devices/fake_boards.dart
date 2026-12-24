@@ -23,6 +23,9 @@ class FakeBoard {
   bool oldFilter = false;
   final List<http.Request> requests = [];
 
+  /// What it answers at more paths.
+  final Map<String, http.Response Function(http.Request r)> routes = {};
+
   Iterable<String> get paths => requests.map((r) => r.url.path);
 
   Future<http.Response> answer(http.Request r) {
@@ -34,6 +37,7 @@ class FakeBoard {
     if (password != null && auth != 'Basic ${base64Encode(utf8.encode('tfn:$password'))}') {
       return Future.value(http.Response('{"error":"login"}', 401));
     }
+    if (routes[r.url.path] case final route?) return Future.value(route(r));
     return Future.value(switch (r.url.path) {
       '/api/boards' => json(boards.replaceAll('TFN TEST', name).replaceAll('192.0.2.10', wifi)),
       '/api/ctl' => json(ctl),

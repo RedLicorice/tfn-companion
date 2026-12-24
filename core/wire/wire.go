@@ -16,6 +16,8 @@ const (
 	TypeIP    uint8 = 0x01
 	TypeBye   uint8 = 0x02
 	TypeState uint8 = 0x03
+	// TypeActive: phone to pebble, one byte: 1 while the app is on the phone's screen.
+	TypeActive uint8 = 0x04
 )
 
 const (

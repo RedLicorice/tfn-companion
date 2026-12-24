@@ -4,15 +4,21 @@ import 'package:material_ui/material_ui.dart';
 import '../api/pebble_api.dart';
 import '../devices/devices.dart';
 import '../link/link_provider.dart';
+import 'apps_screen.dart';
 import 'common.dart';
+import 'companions_screen.dart';
 import 'devices_screen.dart';
+import 'files_screen.dart';
+import 'gamepad_screen.dart';
+import 'midi_screen.dart';
 import 'motion.dart';
 import 'notifications_screen.dart';
-import 'web_screen.dart';
+import 'songs_screen.dart';
+import 'walkie_screen.dart';
 
 enum _Action { password, remove }
 
-/// One device: its state, its controls and the sections of its own web pages.
+/// One device: its state, its controls and the functions of its firmware.
 class DeviceScreen extends ConsumerWidget {
   const DeviceScreen(this.id, {super.key});
   final String id;
@@ -74,19 +80,6 @@ class DeviceScreen extends ConsumerWidget {
     );
   }
 }
-
-Future<bool> confirm(BuildContext context, String question, String yes) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        content: Text(question),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(yes)),
-        ],
-      ),
-    ) ??
-    false;
 
 class _Body extends ConsumerWidget {
   const _Body(this.id, this.board);
@@ -201,26 +194,29 @@ class _Body extends ConsumerWidget {
         if (sections.hasError && !sections.isLoading)
           ListTile(
             leading: const Icon(Icons.refresh),
-            title: const Text('Its pages did not load. Tap to try again.'),
+            title: const Text('Its functions did not load. Tap to try again.'),
             onTap: () => ref.invalidate(sectionsProvider(id)),
           )
         else if (!sections.hasValue)
-          const ListTile(leading: Icon(Icons.web), title: Text('Loading its pages…')),
+          const ListTile(leading: Icon(Icons.more_horiz), title: Text('Loading its functions')),
         for (final (i, s) in (sections.value ?? const <Section>[]).indexed)
           Appear(
             key: ValueKey(s.path),
             index: i,
-            child: ListTile(
-              leading: Icon(_icons[s.path] ?? Icons.web),
-              title: Text(s.title),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => WebScreen(deviceId: id, section: s),
-                ),
+            child: switch (_screens[s.path]) {
+              (final icon, final screen) => ListTile(
+                leading: Icon(icon),
+                title: Text(s.title),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen(id))),
               ),
-            ),
+              null => ListTile(
+                enabled: false,
+                leading: const Icon(Icons.block),
+                title: Text(s.title),
+                subtitle: const Text('This app does not have it yet'),
+              ),
+            },
           ),
         for (final n in info.neighbours)
           if (!known.contains(n.ip))
@@ -234,20 +230,15 @@ class _Body extends ConsumerWidget {
     );
   }
 
-  static const _icons = {
-    '/files': Icons.folder_outlined,
-    '/': Icons.music_note,
-    '/#midi': Icons.piano,
-    '/walkie': Icons.record_voice_over_outlined,
-    '/apps': Icons.widgets_outlined,
-    '/companions': Icons.devices_other,
-    '/pad': Icons.sports_esports_outlined,
-    '/cam': Icons.photo_camera_outlined,
-    '/vpn': Icons.vpn_key_outlined,
-    '/ha': Icons.home_outlined,
-    '/books': Icons.menu_book,
-    '/chat': Icons.chat_outlined,
-    '/stocks': Icons.show_chart,
+  /// The functions by their address in the menu of the firmware.
+  static final Map<String, (IconData, Widget Function(String id))> _screens = {
+    '/files': (Icons.folder_outlined, FilesScreen.new),
+    '/': (Icons.music_note, SongsScreen.new),
+    '/#midi': (Icons.piano, MidiScreen.new),
+    '/walkie': (Icons.record_voice_over_outlined, WalkieScreen.new),
+    '/apps': (Icons.widgets_outlined, AppsScreen.new),
+    '/companions': (Icons.devices_other, CompanionsScreen.new),
+    '/pad': (Icons.sports_esports_outlined, GamepadScreen.new),
   };
 }
 

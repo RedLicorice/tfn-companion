@@ -24,10 +24,12 @@ final class FakeCore: RelayCore {
   var started = false
   var stopped = false
   var applied: [StoredSettings] = []
+  var active: [Bool] = []
 
   init(events: RelayCoreEvents) { self.events = events }
 
   func start() { started = true }
+  func setActive(_ on: Bool) { active.append(on) }
   func receive(_ data: Data) throws { received.append(data) }
   func next(_ max: Int) -> Data? {
     guard !outbound.isEmpty else { return nil }
@@ -214,6 +216,20 @@ final class RelaySessionTests: XCTestCase {
     s.vpn = false
     onQueue { session.settings = s }
     XCTAssertEqual(cores[0].applied.last, s, "a change reaches the running relay")
+  }
+
+  func testTheBoardHearsWhetherTheAppIsOnTheScreen() {
+    onQueue { session.onSubscribed() }
+    XCTAssertEqual(cores[0].active, [], "a background start says nothing")
+    onQueue {
+      session.active = true
+      session.active = true
+      session.active = false
+      session.active = true
+    }
+    XCTAssertEqual(cores[0].active, [true, false, true])
+    onQueue { session.onSubscribed() }
+    XCTAssertEqual(cores[1].active, [true], "a new relay is told at its start")
   }
 
   func testStatePassesThrough() {

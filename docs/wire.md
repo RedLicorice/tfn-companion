@@ -28,6 +28,7 @@ A write or notification may end anywhere, even inside a frame header. The stream
 | 0x01 | IP    | both       | one IPv4 packet                                                | 1280    |
 | 0x02 | BYE   | both       | empty                                                          | 255     |
 | 0x03 | STATE | pebble → phone | `wifi_ip u8` (0/1), then the open app's id, UTF-8, may be empty | 255     |
+| 0x04 | ACTIVE | phone → pebble | `on u8`: 1 = the app is on the phone's screen, 0 = it is not | 255     |
 
 Rules:
 - HELLO is the first frame each way after the phone subscribes to `tx`. IP frames received before the peer's
@@ -64,4 +65,7 @@ app's id. The phone uses it to start the MINERVA bridge and to know whether the 
 - The first IP frame in either direction asks for the fast connection interval (the shortest the iPhone grants,
   15 ms on iOS) and the 2M PHY.
 - A one-shot idle timer, re-armed by each IP frame, asks for the idle interval again after 5 s without IP frames.
+- ACTIVE 1 asks for the fast interval and keeps it, with no idle timer, until ACTIVE 0, BYE, or the end of the
+  subscription or of the link. The phone sends it after its HELLO when the app is on the screen, and on each change. A
+  firmware that does not know the type skips it.
 - `ios_link.c` keeps owning the idle interval; no traffic = the link costs what it costs today.

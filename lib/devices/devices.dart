@@ -203,7 +203,8 @@ final routeProvider = FutureProvider.autoDispose.family<Route, String>((ref, id)
       return (api: api, bluetooth: bluetooth);
     }
     final events = ref.watch(networkEventsProvider).listen((_) async {
-      if (await _leadsTo(id, base, makeClient) || !ref.mounted) return;
+      final limit = bluetooth ? bluetoothTimeout : routeLimit;
+      if (await _leadsTo(id, base, makeClient, limit: limit) || !ref.mounted) return;
       ref.invalidateSelf();
     });
     ref.onDispose(() {
@@ -260,6 +261,16 @@ Future<T> onRoute<T>(Ref ref, String id, Future<T> Function(PebbleApi api) actio
   }
 }
 
+/// What a screen asks a device to do: `ref.read(callProvider(id))((api) => ...)`.
+typedef DeviceCall = Future<T> Function<T>(Future<T> Function(PebbleApi api) action);
+
+/// Lives on while a transfer runs that no widget watches. The way itself stays open as long as the screen of the device
+/// shows something from it.
+final callProvider = Provider.family<DeviceCall, String>(
+  (ref, id) =>
+      <T>(action) => onRoute(ref, id, action),
+);
+
 /// How long an answer may take. Over Bluetooth a sleeping device first has to wake its link: seconds for each packet.
 const networkTimeout = Duration(seconds: 15);
 const bluetoothTimeout = Duration(seconds: 30);
@@ -315,7 +326,7 @@ class BoardNotifier extends AsyncNotifier<BoardState> {
   }
 }
 
-/// The sections of the board's web pages.
+/// The functions that the firmware of the board has: its own menu.
 final sectionsProvider = FutureProvider.autoDispose.family<List<Section>, String>((ref, id) async {
   final route = await ref.watch(routeProvider(id).future);
   return route.api.sections();

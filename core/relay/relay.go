@@ -64,6 +64,15 @@ func (r *Relay) Start() {
 	r.push(wire.Frame{Type: wire.TypeHello, Payload: wire.Hello{Version: wire.Version}.Payload()})
 }
 
+// SetActive tells the pebble whether the app is on the phone's screen: it keeps the link fast then.
+func (r *Relay) SetActive(on bool) {
+	b := byte(0)
+	if on {
+		b = 1
+	}
+	r.push(wire.Frame{Type: wire.TypeActive, Payload: []byte{b}})
+}
+
 // Next returns up to max bytes to write to BLE NET rx, or nil when nothing is queued.
 func (r *Relay) Next(max int) []byte {
 	r.mu.Lock()

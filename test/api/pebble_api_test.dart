@@ -97,16 +97,4 @@ void main() {
     );
     await expectLater(a.info().timeout(const Duration(seconds: 1)), throwsA(isA<Unreachable>()));
   });
-
-  test('login keeps the cookie under the name that the firmware gives it', () async {
-    final a = api('', status: 303, password: 'secret', headers: {'set-cookie': 'other_s=xyz; Path=/; HttpOnly'});
-    expect(await a.login(), (name: 'other_s', value: 'xyz'));
-  });
-
-  test('login gives the web view its session', () async {
-    final a = api('', status: 303, password: 'secret', headers: {'set-cookie': 'tfn_s=abc123; Path=/; HttpOnly'});
-    expect(await a.login(), (name: 'tfn_s', value: 'abc123'));
-    expect(requests.single.bodyFields, {'p': 'secret', 'next': '/'});
-    expect(await api('').login(), isNull);
-  });
 }

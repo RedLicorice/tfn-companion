@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show Uint8List, ValueNotifier, debugPrint;
 import 'package:http/http.dart' as http;
 
 /// Why a call to a board failed.
@@ -31,6 +33,27 @@ class Unreachable extends PebbleException {
 /// The board answered with an error of its own.
 class BoardError extends PebbleException {
   const BoardError(super.message);
+}
+
+/// The user stopped a transfer.
+class Cancelled extends PebbleException {
+  const Cancelled() : super('Stopped.');
+}
+
+/// A file on its way to or from a board: how far it is, and the way to stop it.
+class Transfer {
+  /// What moves now, and how much of it (0 to 1, null when unknown).
+  final progress = ValueNotifier<({String what, double? done})>((what: '', done: null));
+  final _stop = Completer<void>();
+
+  void cancel() {
+    if (!_stop.isCompleted) _stop.complete();
+  }
+
+  bool get cancelled => _stop.isCompleted;
+
+  void _moved(String what, int bytes, int? of) =>
+      progress.value = (what: what, done: of == null || of == 0 ? null : (bytes / of).clamp(0, 1).toDouble());
 }
 
 /// `/api/boards`: the board itself, and the boards it hears on its networks.
@@ -139,10 +162,7 @@ class QuietHours {
 
 typedef Notices = ({List<NoticeApp> apps, QuietHours quiet});
 
-/// The cookie of a login to a board's web pages.
-typedef Session = ({String name, String value});
-
-/// A page of the board's own menu, as the firmware has it.
+/// An entry of the board's own menu, as the firmware has it.
 typedef Section = ({String title, String path});
 
 /// The web API of one G-OS board (tfn-os/main/web_*.c), at [base], with the web password when it has one.
@@ -159,14 +179,19 @@ class PebbleApi {
 
   void close() => _client.close();
 
-  Uri uri(String path, [Map<String, String>? query]) =>
-      base.resolve(path).replace(queryParameters: query == null || query.isEmpty ? null : query);
+  /// Spaces go as %20: parts of the firmware do not decode a '+'.
+  Uri uri(String path, [Map<String, String> query = const {}]) => base
+      .resolve(path)
+      .replace(
+        query: query.isEmpty ? null : query.entries.map((e) => '${e.key}=${Uri.encodeComponent(e.value)}').join('&'),
+      );
 
-  Map<String, String> get _auth =>
+  /// The password, for a request that this class does not send itself (the walkie's socket).
+  Map<String, String> get authorization =>
       password == null ? const {} : {'Authorization': 'Basic ${base64Encode(utf8.encode('tfn:$password'))}'};
 
   Future<http.Response> _send(http.BaseRequest request, {Duration? limit, bool auth = true}) async {
-    if (auth) request.headers.addAll(_auth);
+    if (auth) request.headers.addAll(authorization);
     final http.Response r;
     final clock = Stopwatch()..start();
     // For the log of the iPhone: how the link does, with nothing private.
@@ -176,6 +201,8 @@ class PebbleApi {
     );
     try {
       r = await _client.send(request).then(http.Response.fromStream).timeout(limit ?? timeout);
+    } on http.RequestAbortedException {
+      throw const Cancelled();
     } on Exception catch (e) {
       log(e.runtimeType);
       throw const Unreachable();
@@ -186,8 +213,70 @@ class PebbleApi {
     return r;
   }
 
-  Future<Map<String, dynamic>> _json(String path, [Map<String, String>? query]) async =>
+  /// A GET that answers with JSON; "ok": false becomes a [BoardError] with the board's words.
+  Future<Map<String, dynamic>> getJson(String path, [Map<String, String> query = const {}]) async =>
       _decode(await _send(http.Request('GET', uri(path, query))));
+
+  /// A page of the board, for what no JSON route tells.
+  Future<String> getPage(String path) async {
+    final r = await _send(http.Request('GET', uri(path)));
+    if (r.statusCode != 200) throw BoardError('The device refused its page (${r.statusCode}).');
+    return utf8.decode(r.bodyBytes, allowMalformed: true);
+  }
+
+  /// A small file of the board, null when it has none.
+  Future<Uint8List?> getBytes(String path, [Map<String, String> query = const {}]) async {
+    final r = await _send(http.Request('GET', uri(path, query)));
+    if (r.statusCode == 404) return null;
+    if (r.statusCode != 200) throw BoardError('The device refused the file (${r.statusCode}).');
+    return r.bodyBytes;
+  }
+
+  /// A GET or a form that the board answers with a redirect to a page nobody needs here.
+  Future<void> command(String path, {Map<String, String>? form}) async {
+    final request = http.Request(form == null ? 'GET' : 'POST', uri(path))..followRedirects = false;
+    if (form != null) request.bodyFields = form;
+    final r = await _send(request);
+    if (r.statusCode >= 400) throw BoardError(_words(r));
+  }
+
+  static String _words(http.Response r) {
+    final text = utf8.decode(r.bodyBytes, allowMalformed: true).trim();
+    return text.isEmpty || text.length > 200 ? 'The device refused (${r.statusCode}).' : text;
+  }
+
+  /// Sends [length] bytes of [body]; [what] names them in the progress of [transfer]. Answers JSON, or plain words
+  /// when the board has no more to say (then the map is empty). The board may need [work] more for its own part.
+  Future<Map<String, dynamic>> post(
+    String path, {
+    Map<String, String> query = const {},
+    Stream<List<int>> body = const Stream.empty(),
+    int length = 0,
+    String what = '',
+    Transfer? transfer,
+    Duration work = Duration.zero,
+  }) async {
+    final request = http.AbortableStreamedRequest('POST', uri(path, query), abortTrigger: transfer?._stop.future)
+      ..contentLength = length;
+    var sent = 0;
+    transfer?._moved(what, 0, length);
+    unawaited(
+      request.sink
+          .addStream(
+            body.map((b) {
+              transfer?._moved(what, sent += b.length, length);
+              return b;
+            }),
+          )
+          .whenComplete(request.sink.close),
+    );
+    final r = await _send(request, limit: timeout + work + Duration(seconds: length ~/ _slowest));
+    if (r.statusCode >= 400) throw BoardError(_words(r));
+    return r.bodyBytes.isNotEmpty && r.bodyBytes.first == 0x7b ? _decode(r) : const {};
+  }
+
+  /// Bytes per second: a link slower than this counts as gone.
+  static const _slowest = 4000;
 
   static Map<String, dynamic> _decode(http.Response r) {
     final Object? j;
@@ -213,15 +302,15 @@ class PebbleApi {
   }
 
   Future<BoardInfo> info() async {
-    final j = await _json('/api/boards');
+    final j = await getJson('/api/boards');
     if (j['me'] is! Map<String, dynamic>) throw const Unreachable('This is not a G-OS device.');
     return BoardInfo.fromJson(j);
   }
 
-  Future<BoardControls> controls() async => BoardControls.fromJson(await _json('/api/ctl'));
+  Future<BoardControls> controls() async => BoardControls.fromJson(await getJson('/api/ctl'));
 
   Future<BoardControls> _ctl(String key, Object value) async =>
-      BoardControls.fromJson(await _json('/api/ctl', {key: '$value'}));
+      BoardControls.fromJson(await getJson('/api/ctl', {key: '$value'}));
 
   Future<BoardControls> setBrightness(int v) => _ctl('bright', v);
 
@@ -231,16 +320,13 @@ class PebbleApi {
   Future<BoardControls> restart() => _ctl('reboot', 1);
   Future<BoardControls> powerOff() => _ctl('poweroff', 1);
 
-  /// The firmware decodes %20 but not '+', which a query map would send.
-  Future<BoardControls> openApp(String name) async => BoardControls.fromJson(
-    _decode(await _send(http.Request('GET', base.resolve('/api/ctl?open=${Uri.encodeComponent(name)}')))),
-  );
+  Future<BoardControls> openApp(String name) => _ctl('open', name);
 
   /// The locate sound for some seconds, 0 to stop it.
-  Future<void> locate(int seconds) => _json('/api/locate', {'secs': '$seconds'});
+  Future<void> locate(int seconds) => getJson('/api/locate', {'secs': '$seconds'});
 
   Future<Notices> notices() async {
-    final j = await _json('/api/notify/apps');
+    final j = await getJson('/api/notify/apps');
     return (
       apps: [
         for (final a in j['apps'] as List? ?? const [])
@@ -259,12 +345,12 @@ class PebbleApi {
   static QuietHours _quiet(Map<String, dynamic> j) =>
       QuietHours(on: j['on'] as bool? ?? false, from: j['from'] as int? ?? 0, to: j['to'] as int? ?? 0);
 
-  Future<void> setFilter(String id, NoticeFilter f) => _json('/api/notify/apps', {'set': '1', 'id': id, 'f': f.name});
+  Future<void> setFilter(String id, NoticeFilter f) => getJson('/api/notify/apps', {'set': '1', 'id': id, 'f': f.name});
 
   /// Takes an app off the list. It comes back, with alerts, at its next notification.
   Future<void> removeNoticeApp(String id) async {
     try {
-      await _json('/api/notify/apps', {'set': '1', 'id': id, 'f': 'remove'});
+      await getJson('/api/notify/apps', {'set': '1', 'id': id, 'f': 'remove'});
     } on BoardError {
       // The only reason to refuse an id that the board listed itself.
       throw const BoardError('The firmware of this device cannot remove apps yet. Update it.');
@@ -272,7 +358,7 @@ class PebbleApi {
   }
 
   Future<QuietHours> setQuiet(QuietHours q) async {
-    final j = await _json('/api/notify/dnd', {
+    final j = await getJson('/api/notify/dnd', {
       'set': '1',
       'on': q.on ? '1' : '0',
       'from': '${q.from}',
@@ -283,9 +369,7 @@ class PebbleApi {
 
   /// The sections of the board's own page menu: each firmware lists what it has.
   Future<List<Section>> sections() async {
-    final r = await _send(http.Request('GET', uri('/')));
-    if (r.statusCode != 200) throw BoardError('The device refused its page (${r.statusCode}).');
-    return parseSections(utf8.decode(r.bodyBytes, allowMalformed: true));
+    return parseSections(await getPage('/'));
   }
 
   static final _nav = RegExp('<nav>(.*?)</nav>', dotAll: true);
@@ -299,30 +383,41 @@ class PebbleApi {
     ];
   }
 
-  /// The session cookie for the web view, null when the board has no password. Its name is the firmware's to choose.
-  Future<Session?> login() async {
-    if (password == null) return null;
-    final request = http.Request('POST', uri('/login'))
-      ..followRedirects = false
-      ..bodyFields = {'p': password!, 'next': '/'};
-    final r = await _send(request, auth: false);
-    final cookie = RegExp(r'^\s*([^=;\s]+)=([^;]+)').firstMatch(r.headers['set-cookie'] ?? '');
-    return cookie == null ? null : (name: cookie.group(1)!, value: cookie.group(2)!);
-  }
-
-  /// The bytes of a file the board serves, as they arrive.
-  Future<http.StreamedResponse> download(Uri file) async {
-    // The password goes with it.
-    if (file.authority != base.authority) throw const BoardError('The file is not on this device.');
-    final request = http.Request('GET', file)..headers.addAll(_auth);
-    final http.StreamedResponse r;
+  /// Saves a file of the board as [to]. [size] is its length, when the caller knows it; the board's own word wins.
+  /// Nothing stays of a file that did not come whole.
+  Future<void> download(
+    String path,
+    File to, {
+    Map<String, String> query = const {},
+    String what = '',
+    int? size,
+    Transfer? transfer,
+  }) async {
+    final request = http.AbortableRequest('GET', uri(path, query), abortTrigger: transfer?._stop.future)
+      ..headers.addAll(authorization);
+    transfer?._moved(what, 0, size);
     try {
-      r = await _client.send(request).timeout(timeout);
-    } on Exception {
-      throw const Unreachable();
+      final r = await _client.send(request).timeout(timeout);
+      if (r.statusCode == 401) throw const PasswordNeeded();
+      if (r.statusCode != 200) {
+        throw BoardError(r.statusCode == 404 ? 'The file is gone.' : 'The device refused the file (${r.statusCode}).');
+      }
+      final length = int.tryParse(r.headers['x-file-size'] ?? '') ?? r.contentLength ?? size;
+      var got = 0;
+      await r.stream
+          .timeout(timeout)
+          .map((b) {
+            transfer?._moved(what, got += b.length, length);
+            return b;
+          })
+          .pipe(to.openWrite());
+      final told = int.tryParse(r.headers['x-file-size'] ?? '');
+      if (told != null && got != told) throw const Unreachable('The device stopped in the middle of the file.');
+    } on Exception catch (e) {
+      if (to.existsSync()) to.deleteSync();
+      if (e is http.RequestAbortedException || (transfer?.cancelled ?? false)) throw const Cancelled();
+      if (e is PebbleException) rethrow;
+      throw const Unreachable('The device stopped in the middle of the file.');
     }
-    if (r.statusCode == 401) throw const PasswordNeeded();
-    if (r.statusCode != 200) throw BoardError('The device refused the file (${r.statusCode}).');
-    return r;
   }
 }

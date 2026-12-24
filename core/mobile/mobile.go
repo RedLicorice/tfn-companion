@@ -55,6 +55,9 @@ func NewRelay(link Link) (*Relay, error) {
 // Start queues HELLO.
 func (m *Relay) Start() { m.r.Start() }
 
+// SetActive tells the pebble whether the app is on the screen. Call it after Start.
+func (m *Relay) SetActive(on bool) { m.r.SetActive(on) }
+
 // Receive consumes the bytes of one BLE NET tx notification.
 func (m *Relay) Receive(b []byte) error { return m.r.Receive(b) }
 

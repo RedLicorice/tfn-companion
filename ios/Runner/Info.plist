@@ -71,16 +71,12 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Reaches your G-OS devices, and lets them reach your network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Talks to your device with its walkie page.</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Takes a photo to send to your device.</string>
+	<string>Your voice goes to your device while you hold the talk button.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Saves pictures you download from your device.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
-		<true/>
-		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
 	</dict>
 	<key>UIBackgroundModes</key>

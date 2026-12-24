@@ -1,4 +1,5 @@
 import Flutter
+import TfnCore
 import UIKit
 
 /// Binds the pigeon API to `TfnLink.shared` for one Flutter engine.
@@ -43,6 +44,14 @@ public class TfnLinkPlugin: NSObject, FlutterPlugin, LinkHostApi {
   }
 
   func forget(id: String) throws { TfnLink.shared.forget(id) }
+
+  /// Runs on a background thread (see link.dart): a long song takes seconds.
+  func wavToMp3(wav: String, mp3: String) throws {
+    var error: NSError?
+    guard TfncoreWavToMp3(wav, mp3, &error) else {
+      throw PigeonError(code: "mp3", message: error?.localizedDescription, details: nil)
+    }
+  }
 
   func proxyPort(id: String) throws -> Int64 {
     do {

@@ -21,6 +21,11 @@ final class Central: NSObject {
     didSet { for link in links.values { link.session.settings = settings } }
   }
 
+  /// The app is on the screen: told to every board, now and when it connects.
+  var active = false {
+    didSet { for link in links.values { link.session.active = active } }
+  }
+
   private let queue: DispatchQueue
   private let saved: SavedPebbles
   private let makeCore: RelaySession.CoreFactory
@@ -99,6 +104,7 @@ final class Central: NSObject {
     let link = PebbleLink(p, queue: queue, makeCore: makeCore)
     link.delegate = delegate
     link.session.settings = settings
+    link.session.active = active
     links[p.identifier] = link
     saved.add(p.identifier)
     delegate?.central(added: link)

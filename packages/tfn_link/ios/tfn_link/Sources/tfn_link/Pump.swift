@@ -12,6 +12,8 @@ protocol BleWriter: AnyObject {
 /// The relay as the link sees it (the Go core in the app, a fake in tests).
 protocol RelayCore: AnyObject {
   func start()
+  /// The app is on the screen, or no longer.
+  func setActive(_ on: Bool)
   func receive(_ data: Data) throws
   /// Up to max bytes of the outbound stream, nil when nothing is queued.
   func next(_ max: Int) -> Data?

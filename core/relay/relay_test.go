@@ -64,6 +64,18 @@ func TestHandshake(t *testing.T) {
 	}
 }
 
+func TestSetActive(t *testing.T) {
+	r := newRelay(t, Config{})
+	r.Start()
+	r.SetActive(true)
+	r.SetActive(false)
+	f := drain(t, r)
+	if len(f) != 3 || f[0].Type != wire.TypeHello || f[1].Type != wire.TypeActive || f[1].Payload[0] != 1 ||
+		f[2].Type != wire.TypeActive || f[2].Payload[0] != 0 {
+		t.Fatalf("frames %v, want HELLO, ACTIVE 1, ACTIVE 0", f)
+	}
+}
+
 func TestProtocolErrorCloses(t *testing.T) {
 	var reason string
 	r := newRelay(t, Config{OnClosed: func(s string) { reason = s }})
