@@ -56,3 +56,45 @@ func TestProxy(t *testing.T) {
 		t.Fatalf("serveProxy after close: %v", err)
 	}
 }
+
+// A connection that says nothing (a check of the port, a browser's spare one) must not cost Bluetooth traffic.
+func TestProxyDialsThePebbleOnlyForData(t *testing.T) {
+	n, p := newPair(t, Config{})
+	accepted := make(chan net.Conn, 2)
+	pl := p.ListenTCP(t, 80)
+	go func() {
+		for {
+			c, err := pl.Accept()
+			if err != nil {
+				return
+			}
+			accepted <- c
+		}
+	}()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go n.serveProxy(ln, 80)
+	silent, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	talks, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer talks.Close()
+	talks.Write([]byte("hello"))
+	c := <-accepted
+	defer c.Close()
+	got := make([]byte, 5)
+	if _, err := io.ReadFull(c, got); err != nil || string(got) != "hello" {
+		t.Fatalf("got %q %v", got, err)
+	}
+	if len(accepted) != 0 {
+		t.Fatal("the silent connection reached the pebble")
+	}
+}

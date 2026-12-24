@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/pebble_api.dart';
 import '../devices/devices.dart';
+import '../link/link_provider.dart';
 import 'common.dart';
 import 'devices_screen.dart';
+import 'motion.dart';
 import 'notifications_screen.dart';
 import 'web_screen.dart';
 
@@ -36,11 +38,11 @@ class DeviceScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final name = ref.watch(devicesProvider).value?.where((d) => d.id == id).firstOrNull?.name ?? '';
+    final row = ref.watch(deviceRowsProvider).where((r) => r.device?.id == id).firstOrNull;
+    final relay = ref.watch(linkSettingsProvider).value?.relayEnabled ?? true;
     final board = ref.watch(boardProvider(id));
     return Scaffold(
       appBar: AppBar(
-        title: Text(name),
         actions: [
           PopupMenuButton<_Action>(
             onSelected: (a) => _menu(context, ref, a),
@@ -51,12 +53,23 @@ class DeviceScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(routeProvider(id));
-          await ref.read(boardProvider(id).future).then((_) {}, onError: (_) {});
-        },
-        child: DevicePane(deviceId: id, value: board, builder: (value) => _Body(id, value)),
+      body: Column(
+        children: [
+          if (row != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: DeviceCard(row, relayOn: relay),
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () async {
+                ref.invalidate(routeProvider(id));
+                await ref.read(boardProvider(id).future).then((_) {}, onError: (_) {});
+              },
+              child: DevicePane(deviceId: id, value: board, builder: (value) => _Body(id, value)),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -193,15 +206,19 @@ class _Body extends ConsumerWidget {
           )
         else if (!sections.hasValue)
           const ListTile(leading: Icon(Icons.web), title: Text('Loading its pages…')),
-        for (final s in sections.value ?? const <Section>[])
-          ListTile(
-            leading: Icon(_icons[s.path] ?? Icons.web),
-            title: Text(s.title),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => WebScreen(deviceId: id, section: s),
+        for (final (i, s) in (sections.value ?? const <Section>[]).indexed)
+          Appear(
+            key: ValueKey(s.path),
+            index: i,
+            child: ListTile(
+              leading: Icon(_icons[s.path] ?? Icons.web),
+              title: Text(s.title),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => WebScreen(deviceId: id, section: s),
+                ),
               ),
             ),
           ),
@@ -210,7 +227,7 @@ class _Body extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.add),
               title: Text('Add ${n.name.isEmpty ? n.ip : n.name}'),
-              subtitle: const Text('Another TFN OS device it can see'),
+              subtitle: const Text('Another G-OS device it can see'),
               onTap: () => showAddDevice(context, ref, address: n.ip),
             ),
       ],
@@ -261,18 +278,27 @@ class _LevelState extends State<_Level> {
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: Icon(widget.icon),
+    leading: AnimatedSwitcher(
+      duration: motion(context, quick),
+      child: Icon(widget.icon, key: ValueKey(widget.icon)),
+    ),
     title: Text(widget.label),
-    subtitle: Slider(
-      semanticFormatterCallback: (v) => '${widget.label} ${v.round()}',
-      value: (_dragged ?? widget.value.toDouble()).clamp(widget.min.toDouble(), widget.max.toDouble()),
-      min: widget.min.toDouble(),
-      max: widget.max.toDouble(),
-      onChanged: (v) => setState(() => _dragged = v),
-      onChangeEnd: (v) async {
-        await widget.onSet(v.round());
-        if (mounted) setState(() => _dragged = null);
-      },
+    // The thumb glides to a level that the device reports, and sticks to a finger.
+    subtitle: TweenAnimationBuilder<double>(
+      tween: Tween(end: (_dragged ?? widget.value.toDouble()).clamp(widget.min.toDouble(), widget.max.toDouble())),
+      duration: _dragged == null ? motion(context, gentle) : Duration.zero,
+      curve: motionCurve,
+      builder: (context, shown, _) => Slider(
+        semanticFormatterCallback: (v) => '${widget.label} ${v.round()}',
+        value: shown,
+        min: widget.min.toDouble(),
+        max: widget.max.toDouble(),
+        onChanged: (v) => setState(() => _dragged = v),
+        onChangeEnd: (v) async {
+          await widget.onSet(v.round());
+          if (mounted) setState(() => _dragged = null);
+        },
+      ),
     ),
   );
 }

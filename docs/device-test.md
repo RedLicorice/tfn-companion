@@ -3,7 +3,7 @@
 What CI cannot test: real Bluetooth, background life, the iPhone link staying intact. Needs a pebble firmware with
 `CONFIG_TFN_BLE_NET` on and the pebble paired as the iPhone link (pebble SETUP > IPHONE, iOS Settings > Bluetooth).
 
-1. **Install.** Download `tfn-companion-unsigned.ipa` from the release, sideload it (AltStore, SideStore or
+1. **Install.** Download `thinG-companion-unsigned.ipa` from the release, sideload it (AltStore, SideStore or
    Sideloadly, free Apple ID). Open it, allow Bluetooth and local network access.
 2. **Link.** The device list shows the pebble as "Bluetooth connected" within a few seconds, with its open app.
 3. **iPhone link intact.** A message notification still reaches the pebble; now playing and remote still work.
@@ -26,7 +26,7 @@ What CI cannot test: real Bluetooth, background life, the iPhone link staying in
 12. **Bluetooth only.** Turn the pebble's Wi-Fi off and open it again: "Connected over Bluetooth", the same pages work,
     slower.
 13. **By address.** Add device with the pebble's Tailscale or Wi-Fi address: it stays one entry in the list.
-14. **Two devices.** Pair a second TFN OS device: both show "Bluetooth connected" and each opens its own page.
+14. **Two devices.** Pair a second G-OS device: both show "Bluetooth connected" and each opens its own page.
 15. **Notifications.** Set an app to Off: its next notification does not reach the pebble.
     Swipe another app left: it leaves the list, and is back after its next notification.
 

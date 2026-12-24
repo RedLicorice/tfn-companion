@@ -26,8 +26,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('TFN Companion'), findsOneWidget);
-    final ctx = tester.element(find.text('TFN Companion'));
+    expect(find.text('G-OS'), findsOneWidget);
+    final ctx = tester.element(find.text('G-OS'));
     expect(Theme.of(ctx).brightness, Brightness.dark);
   });
 }

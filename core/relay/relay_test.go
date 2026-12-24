@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/RedLicorice/tfn-companion/core/relay/pebbletest"
-	"github.com/RedLicorice/tfn-companion/core/wire"
+	"github.com/RedLicorice/thinG-companion/core/relay/pebbletest"
+	"github.com/RedLicorice/thinG-companion/core/wire"
 	"go.uber.org/goleak"
 )
 

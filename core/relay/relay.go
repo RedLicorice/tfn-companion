@@ -6,8 +6,8 @@ import (
 	"net"
 	"sync"
 
-	"github.com/RedLicorice/tfn-companion/core/policy"
-	"github.com/RedLicorice/tfn-companion/core/wire"
+	"github.com/RedLicorice/thinG-companion/core/policy"
+	"github.com/RedLicorice/thinG-companion/core/wire"
 )
 
 // ErrClosed is returned by Receive once the relay has stopped.

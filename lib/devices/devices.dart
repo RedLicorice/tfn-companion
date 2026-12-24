@@ -192,7 +192,12 @@ final routeProvider = FutureProvider.autoDispose.family<Route, String>((ref, id)
   final makeClient = ref.watch(httpClientProvider);
 
   Route open(Uri base, {required bool bluetooth}) {
-    final api = PebbleApi(base, password: password, client: makeClient());
+    final api = PebbleApi(
+      base,
+      password: password,
+      client: makeClient(),
+      timeout: bluetooth ? bluetoothTimeout : networkTimeout,
+    );
     if (!ref.mounted) {
       api.close();
       return (api: api, bluetooth: bluetooth);
@@ -225,7 +230,7 @@ final routeProvider = FutureProvider.autoDispose.family<Route, String>((ref, id)
       throw const Unreachable('The Bluetooth link just ended. Try again.');
     }
     final proxy = Uri.parse('http://127.0.0.1:$port');
-    if (await _leadsTo(id, proxy, makeClient, limit: const Duration(seconds: 10))) return open(proxy, bluetooth: true);
+    if (await _leadsTo(id, proxy, makeClient, limit: bluetoothTimeout)) return open(proxy, bluetooth: true);
   }
   throw const Unreachable(
     'The device does not answer. Wake it, and check that it is in Bluetooth range or on the network.',
@@ -254,6 +259,10 @@ Future<T> onRoute<T>(Ref ref, String id, Future<T> Function(PebbleApi api) actio
     rethrow;
   }
 }
+
+/// How long an answer may take. Over Bluetooth a sleeping device first has to wake its link: seconds for each packet.
+const networkTimeout = Duration(seconds: 15);
+const bluetoothTimeout = Duration(seconds: 30);
 
 /// How long an address may take before Bluetooth is used instead.
 const routeLimit = Duration(seconds: 2);

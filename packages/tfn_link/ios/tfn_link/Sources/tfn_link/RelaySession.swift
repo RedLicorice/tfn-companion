@@ -29,6 +29,8 @@ final class RelaySession {
   private var core: RelayCore?
   private var pump: Pump?
   private var generation = 0
+  /// What the board said since the app asked to subscribe, until iOS confirms the subscription.
+  private var early: Data?
 
   init(queue: DispatchQueue, writer: BleWriter, makeCore: @escaping CoreFactory) {
     self.queue = queue
@@ -38,8 +40,16 @@ final class RelaySession {
 
   var isRelaying: Bool { core != nil }
 
+  /// The app is about to subscribe. The board starts its stream inside the subscription, so its HELLO can arrive before
+  /// iOS confirms: keep it for the relay, which drops everything that comes with no HELLO before it.
+  func willSubscribe() {
+    release(stopping: true)
+    early = Data()
+  }
+
   /// BLE NET tx is subscribed: start a fresh relay (HELLO goes out first).
   func onSubscribed() {
+    let first = early ?? Data()
     release(stopping: true)
     generation += 1
     let core: RelayCore
@@ -54,12 +64,16 @@ final class RelaySession {
     try? core.apply(settings)
     core.start()
     delegate?.session(state: .relaying)
+    if !first.isEmpty { onNotification(first) }
     drain()
   }
 
   /// Bytes of one tx notification.
   func onNotification(_ data: Data) {
-    guard let core else { return }
+    guard let core else {
+      early?.append(data)
+      return
+    }
     bytesIn += data.count
     delegate?.sessionTraffic()
     // A protocol error closes the core, which reports it through `closed`.
@@ -100,6 +114,7 @@ final class RelaySession {
     if stopping { core?.stop() }
     core = nil
     pump = nil
+    early = nil
   }
 
   fileprivate func event(_ generation: Int, _ body: @escaping (RelaySession) -> Void) {

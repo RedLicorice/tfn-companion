@@ -8,8 +8,8 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/RedLicorice/tfn-companion/core/policy"
-	"github.com/RedLicorice/tfn-companion/core/wire"
+	"github.com/RedLicorice/thinG-companion/core/policy"
+	"github.com/RedLicorice/thinG-companion/core/wire"
 )
 
 // Config configures a Relay. Zero fields take the defaults of withDefaults.

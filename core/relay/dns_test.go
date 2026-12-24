@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/RedLicorice/tfn-companion/core/relay/pebbletest"
+	"github.com/RedLicorice/thinG-companion/core/relay/pebbletest"
 	"golang.org/x/net/dns/dnsmessage"
 )
 

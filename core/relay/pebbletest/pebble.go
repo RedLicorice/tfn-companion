@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/RedLicorice/tfn-companion/core/internal/linkstack"
-	"github.com/RedLicorice/tfn-companion/core/wire"
+	"github.com/RedLicorice/thinG-companion/core/internal/linkstack"
+	"github.com/RedLicorice/thinG-companion/core/wire"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 )

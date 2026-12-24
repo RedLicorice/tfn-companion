@@ -7,10 +7,11 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"time"
 
-	"github.com/RedLicorice/tfn-companion/core/policy"
-	"github.com/RedLicorice/tfn-companion/core/relay"
-	"github.com/RedLicorice/tfn-companion/core/wire"
+	"github.com/RedLicorice/thinG-companion/core/policy"
+	"github.com/RedLicorice/thinG-companion/core/relay"
+	"github.com/RedLicorice/thinG-companion/core/wire"
 )
 
 // webPort is the pebble's web server, which management reaches through ProxyPort.
@@ -117,10 +118,25 @@ func (m *Relay) SetVPNPrefixes(csv string) error {
 
 func (m *Relay) apply() { m.r.SetPolicy(policy.Policy{Reach: m.reach, VPN: m.vpn}) }
 
+// answers reports whether a loopback port still takes connections: iOS reclaims the listeners of a suspended app, with
+// or without an error from Accept.
+func answers(a net.Addr) bool {
+	c, err := net.DialTimeout("tcp", a.String(), time.Second)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
+
 // ProxyPort returns a 127.0.0.1 port that reaches the pebble's web server over BLE NET.
 func (m *Relay) ProxyPort() (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.ln != nil && !answers(m.ln.Addr()) {
+		m.ln.Close()
+		m.ln = nil
+	}
 	if m.ln == nil {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
@@ -130,7 +146,6 @@ func (m *Relay) ProxyPort() (int, error) {
 		m.ln, m.served = ln, served
 		go func() {
 			m.r.ServeProxy(ln, webPort)
-			// iOS can reclaim the listener of a suspended app: the next call opens a new one.
 			m.mu.Lock()
 			ln.Close()
 			if m.ln == ln {

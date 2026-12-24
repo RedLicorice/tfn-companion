@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-/// A TFN OS board the app knows. The board's own id ties together its Bluetooth link and its addresses.
+/// A G-OS board the app knows. The board's own id ties together its Bluetooth link and its addresses.
 @immutable
 class Device {
   const Device({required this.id, required this.name, this.address, this.wifi, this.bleId});

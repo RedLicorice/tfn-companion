@@ -89,13 +89,13 @@ jobs:
         run: |
           mkdir Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
-          zip -qry tfn-companion-unsigned.ipa Payload
+          zip -qry thinG-companion-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: tfn-companion-unsigned.ipa
-          path: tfn-companion-unsigned.ipa
+          name: thinG-companion-unsigned.ipa
+          path: thinG-companion-unsigned.ipa
       - name: Release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" tfn-companion-unsigned.ipa --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" thinG-companion-unsigned.ipa --generate-notes

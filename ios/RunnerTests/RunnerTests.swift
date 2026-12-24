@@ -114,6 +114,32 @@ final class RelaySessionTests: XCTestCase {
     XCTAssertEqual(recorder.states.last, .relaying)
   }
 
+  func testHelloBeforeTheConfirmationIsKept() {
+    onQueue {
+      session.willSubscribe()
+      session.onNotification(Data([0, 2]))
+      session.onNotification(Data([0, 1, 0]))
+    }
+    XCTAssertTrue(cores.isEmpty)
+    onQueue { session.onSubscribed() }
+    XCTAssertEqual(cores[0].received, [Data([0, 2, 0, 1, 0])])
+    onQueue { session.onNotification(Data([3])) }
+    XCTAssertEqual(cores[0].received.last, Data([3]))
+    XCTAssertEqual(session.bytesIn, 6)
+  }
+
+  func testBytesOfALostSubscriptionAreNotKept() {
+    onQueue {
+      session.willSubscribe()
+      session.onNotification(Data([0, 2]))
+      session.onDisconnected()
+      session.onNotification(Data([9]))
+      session.willSubscribe()
+      session.onSubscribed()
+    }
+    XCTAssertTrue(cores[0].received.isEmpty)
+  }
+
   func testWakeDrainsToBluetooth() {
     onQueue { session.onSubscribed() }
     cores[0].outbound = [Data([9, 9])]

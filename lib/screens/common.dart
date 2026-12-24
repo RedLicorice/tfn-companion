@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/pebble_api.dart';
 import '../devices/devices.dart';
 import '../devices/store.dart';
+import 'motion.dart';
 
 /// The error itself: Riverpod wraps the errors that pass from one provider to another.
 Object cause(Object error) {
@@ -37,13 +38,20 @@ class DevicePane<T> extends ConsumerWidget {
   final Widget Function(T data) builder;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => switch (value) {
+  Widget build(BuildContext context, WidgetRef ref) =>
+      AnimatedSwitcher(duration: motion(context, gentle), switchInCurve: motionCurve, child: _pane(ref));
+
+  Widget _pane(WidgetRef ref) => switch (value) {
     AsyncValue(:final error?, isLoading: false) => ListView(
+      key: const ValueKey('error'),
       physics: const AlwaysScrollableScrollPhysics(),
       children: [ErrorPane(error: error, deviceId: deviceId, onRetry: () => ref.invalidate(routeProvider(deviceId)))],
     ),
-    AsyncValue(hasValue: true, :final value) => builder(value as T),
-    _ => const Center(child: CircularProgressIndicator()),
+    AsyncValue(hasValue: true, :final value) => KeyedSubtree(key: const ValueKey('data'), child: builder(value as T)),
+    _ => Waking(
+      key: const ValueKey('waking'),
+      name: ref.watch(devicesProvider).value?.where((d) => d.id == deviceId).firstOrNull?.name ?? 'the device',
+    ),
   };
 }
 
