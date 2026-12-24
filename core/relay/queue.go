@@ -1,6 +1,6 @@
 package relay
 
-import "github.com/RedLicorice/tfn-companion/core/wire"
+import "github.com/RedLicorice/thinG-companion/core/wire"
 
 // queue is the outbound byte stream to the pebble, kept as whole encoded frames so that a full
 // queue drops IP packets whole (TCP recovers) and never cuts a frame. Not safe for concurrent use.

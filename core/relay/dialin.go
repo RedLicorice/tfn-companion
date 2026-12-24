@@ -6,7 +6,7 @@ import (
 	"net"
 	"net/netip"
 
-	"github.com/RedLicorice/tfn-companion/core/internal/linkstack"
+	"github.com/RedLicorice/thinG-companion/core/internal/linkstack"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 )

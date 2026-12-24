@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/RedLicorice/tfn-companion/core/wire"
+	"github.com/RedLicorice/thinG-companion/core/wire"
 )
 
 func TestQueueDropsWholeIPFrames(t *testing.T) {

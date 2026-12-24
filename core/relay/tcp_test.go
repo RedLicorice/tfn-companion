@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/RedLicorice/tfn-companion/core/policy"
-	"github.com/RedLicorice/tfn-companion/core/relay/pebbletest"
+	"github.com/RedLicorice/thinG-companion/core/policy"
+	"github.com/RedLicorice/thinG-companion/core/relay/pebbletest"
 )
 
 // newPair wires a phone netstack to a fake pebble, packet to packet.

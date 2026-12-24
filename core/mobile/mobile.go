@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/RedLicorice/tfn-companion/core/policy"
-	"github.com/RedLicorice/tfn-companion/core/relay"
-	"github.com/RedLicorice/tfn-companion/core/wire"
+	"github.com/RedLicorice/thinG-companion/core/policy"
+	"github.com/RedLicorice/thinG-companion/core/relay"
+	"github.com/RedLicorice/thinG-companion/core/wire"
 )
 
 // webPort is the pebble's web server, which management reaches through ProxyPort.

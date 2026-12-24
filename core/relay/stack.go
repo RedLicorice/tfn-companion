@@ -6,8 +6,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/RedLicorice/tfn-companion/core/internal/linkstack"
-	"github.com/RedLicorice/tfn-companion/core/policy"
+	"github.com/RedLicorice/thinG-companion/core/internal/linkstack"
+	"github.com/RedLicorice/thinG-companion/core/policy"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 )

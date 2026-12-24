@@ -1,4 +1,4 @@
-module github.com/RedLicorice/tfn-companion/core
+module github.com/RedLicorice/thinG-companion/core
 
 go 1.27.4
 
