@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -96,5 +97,21 @@ void main() {
       client: MockClient((_) => Completer<http.Response>().future),
     );
     await expectLater(a.info().timeout(const Duration(seconds: 1)), throwsA(isA<Unreachable>()));
+  });
+
+  test('saves a file with and without someone who watches', () async {
+    final folder = Directory.systemTemp.createTempSync('g-os-test');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    for (final watcher in [null, Transfer()]) {
+      final to = File('${folder.path}/x');
+      await api('hello', headers: {'x-file-size': '5'}).download('/files', to, transfer: watcher);
+      expect(to.readAsStringSync(), 'hello');
+      expect(watcher?.progress.value.done ?? 1, 1);
+      await expectLater(
+        api('hel', headers: {'x-file-size': '5'}).download('/files', to, transfer: watcher),
+        throwsA(isA<Unreachable>()),
+      );
+      expect(to.existsSync(), isFalse);
+    }
   });
 }

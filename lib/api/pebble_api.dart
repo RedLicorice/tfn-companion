@@ -267,7 +267,8 @@ class PebbleApi {
       request.sink
           .addStream(
             body.map((b) {
-              transfer?._moved(what, sent += b.length, length);
+              sent += b.length;
+              transfer?._moved(what, sent, length);
               return b;
             }),
           )
@@ -413,7 +414,8 @@ class PebbleApi {
       await r.stream
           .timeout(_stall)
           .map((b) {
-            transfer?._moved(what, got += b.length, length);
+            got += b.length;
+            transfer?._moved(what, got, length);
             return b;
           })
           .pipe(to.openWrite());
