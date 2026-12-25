@@ -14,6 +14,7 @@ import 'midi_screen.dart';
 import 'motion.dart';
 import 'notifications_screen.dart';
 import 'songs_screen.dart';
+import 'update_screen.dart';
 import 'walkie_screen.dart';
 
 enum _Action { password, remove }
@@ -189,6 +190,12 @@ class _Body extends ConsumerWidget {
           title: const Text('iPhone notifications'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => NotificationsScreen(id))),
+        ),
+        ListTile(
+          leading: const Icon(Icons.system_update),
+          title: const Text('Firmware update'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UpdateScreen(id))),
         ),
         const Divider(),
         if (sections.hasError && !sections.isLoading)

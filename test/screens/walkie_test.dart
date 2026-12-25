@@ -1,16 +1,14 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:async/async.dart' show DelegatingStreamSink;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:stream_channel/stream_channel.dart';
 import 'package:tfncompanion/audio/audio.dart';
 import 'package:tfncompanion/audio/walkie_sound.dart';
 import 'package:tfncompanion/screens/walkie_screen.dart';
-import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../api/recorded.dart';
+import 'fake_socket.dart';
 import 'harness.dart';
 
 class FakeSpeaker implements Speaker {
@@ -44,35 +42,6 @@ class FakeMicrophone implements Microphone {
   Future<void> stop() async => log.add('stop');
   @override
   Future<void> dispose() async => log.add('dispose');
-}
-
-class FakeSocket extends StreamChannelMixin<Object?> implements WebSocketChannel {
-  final incoming = StreamController<Object?>();
-  final outgoing = StreamController<Object?>();
-  late final List<Object?> sent = [];
-
-  FakeSocket() {
-    outgoing.stream.listen(sent.add);
-  }
-
-  @override
-  Future<void> get ready async {}
-  @override
-  Stream<Object?> get stream => incoming.stream;
-  @override
-  WebSocketSink get sink => _Sink(outgoing.sink);
-  @override
-  int? get closeCode => null;
-  @override
-  String? get closeReason => null;
-  @override
-  String? get protocol => null;
-}
-
-class _Sink extends DelegatingStreamSink<Object?> implements WebSocketSink {
-  _Sink(super.sink);
-  @override
-  Future<void> close([int? closeCode, String? closeReason]) => super.close();
 }
 
 void main() {
