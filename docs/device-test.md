@@ -29,5 +29,7 @@ What CI cannot test: real Bluetooth, background life, the iPhone link staying in
 14. **Two devices.** Pair a second G-OS device: both show "Bluetooth connected" and each opens its own page.
 15. **Notifications.** Set an app to Off: its next notification does not reach the pebble.
     Swipe another app left: it leaves the list, and is back after its next notification.
+16. **Firmware update.** With the pebble's Wi-Fi off, open Firmware update: Check now finds the public server's build.
+    Install it: the percentage grows, the pebble restarts, and the page shows the new firmware by itself.
 
 Report each step as pass/fail with what the screen showed.
