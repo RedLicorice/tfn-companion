@@ -33,8 +33,26 @@ class UpdateNotifier extends AsyncNotifier<UpdateView> {
   Future<UpdateView> build() async {
     final api = (await ref.watch(routeProvider(id).future)).api;
     final update = await api.update();
-    if (ref.mounted) unawaited(_follow(api));
+    if (ref.mounted) {
+      ref.onDispose(() => _hold(api, false));
+      _hold(api, update.state == UpdateState.loading);
+      listenSelf((_, next) {
+        final now = next.value;
+        if (now != null) _hold(api, now.restarting || now.update.state == UpdateState.loading);
+      });
+      unawaited(_follow(api));
+    }
     return (update: update, live: false, restarting: false);
+  }
+
+  bool _held = false;
+
+  /// A device that installs answers no new request until it has restarted: its way counts as in use, so that a network
+  /// event (the app comes back to the screen) does not take it for gone.
+  void _hold(PebbleApi api, bool on) {
+    if (on == _held) return;
+    _held = on;
+    api.running += on ? 1 : -1;
   }
 
   Future<void> _follow(PebbleApi api) async {
@@ -135,13 +153,14 @@ class UpdateScreen extends ConsumerWidget {
     final update = view.update;
     final busy = view.restarting || update.state == UpdateState.checking || update.state == UpdateState.loading;
 
-    Future<void> run(Future<FirmwareUpdate> Function(PebbleApi api) action, {bool slow = false}) async {
+    // [later]: what to say when the device cannot tell its changes.
+    Future<void> run(Future<FirmwareUpdate> Function(PebbleApi api) action, {String? later}) async {
       final done = await attempt(context, () async {
         await ref.read(updateProvider(deviceId).notifier).run(action);
         return true;
       });
-      if (done != null && slow && !view.live && context.mounted) {
-        say(context, 'The device is on it. Pull down to see how far it is.');
+      if (done != null && later != null && !view.live && context.mounted) {
+        say(context, later);
       }
     }
 
@@ -156,7 +175,12 @@ class UpdateScreen extends ConsumerWidget {
             'the iPhone near it. If it fails, the firmware of now stays.',
         'Install',
       );
-      if (yes && context.mounted) await run((api) => api.installUpdate(), slow: true);
+      if (yes && context.mounted) {
+        await run(
+          (api) => api.installUpdate(),
+          later: 'The device installs, and does not answer until it has restarted. Its own screen shows how far it is.',
+        );
+      }
     }
 
     final (IconData icon, String title, String detail) = view.restarting
@@ -206,7 +230,12 @@ class UpdateScreen extends ConsumerWidget {
               if (update.state == UpdateState.ready)
                 FilledButton(onPressed: busy ? null : install, child: const Text('Install')),
               FilledButton.tonal(
-                onPressed: busy ? null : () => run((api) => api.checkForUpdate(), slow: true),
+                onPressed: busy
+                    ? null
+                    : () => run(
+                        (api) => api.checkForUpdate(),
+                        later: 'The device looks for it. Pull down to see what it found.',
+                      ),
                 child: const Text('Check now'),
               ),
             ],

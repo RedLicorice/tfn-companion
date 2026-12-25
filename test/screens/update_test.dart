@@ -28,14 +28,19 @@ void main() {
   late List<FakeSocket> sockets;
   late String now;
 
-  Future<Harness> open(WidgetTester tester, String state, {String url = FirmwareUpdate.publicServer}) async {
+  Future<Harness> open(
+    WidgetTester tester,
+    String state, {
+    String url = FirmwareUpdate.publicServer,
+    bool broken = false,
+  }) async {
     final h = Harness(tester);
     sockets = [];
     now = body(state, url: url);
     h.board.routes['/api/update'] = (r) => json(now);
     await h.show(
       const UpdateScreen(boardId),
-      overrides: [updateSocketProvider.overrideWithValue((uri, _) => (sockets..add(FakeSocket())).last)],
+      overrides: [updateSocketProvider.overrideWithValue((uri, _) => (sockets..add(FakeSocket(broken: broken))).last)],
     );
     return h;
   }
@@ -78,6 +83,35 @@ void main() {
     await h.settle();
     expect(find.text('Up to date'), findsOneWidget);
     expect(sockets, hasLength(2));
+  });
+
+  testWidgets('a device that installs answers nobody: coming back to the app does not lose it', (tester) async {
+    final h = await open(tester, 'ready');
+    sockets.single.incoming.add(body('loading', more: {'done': 1500000, 'size': 3000000}));
+    await h.settle();
+    h.board.asleep = true;
+    h.network.add(null);
+    await tester.pump(const Duration(seconds: 5));
+    await h.settle();
+    expect(find.text('Installing: 50%'), findsOneWidget);
+
+    // The install failed: the way is checked again as always.
+    h.board.asleep = false;
+    sockets.single.incoming.add(body('failed'));
+    await h.settle();
+    h.board.asleep = true;
+    h.network.add(null);
+    await tester.pump(const Duration(seconds: 5));
+    await h.settle();
+    expect(find.text('Try again'), findsOneWidget);
+  });
+
+  testWidgets('a firmware without the socket: the app says that it goes quiet', (tester) async {
+    final h = await open(tester, 'ready', broken: true);
+    now = body('loading');
+    await h.tap(find.text('Install'));
+    await h.tap(find.widgetWithText(FilledButton, 'Install').last);
+    expect(find.textContaining('does not answer until it has restarted'), findsOneWidget);
   });
 
   testWidgets('a home server can become the public one, with an address the firmware can read', (tester) async {

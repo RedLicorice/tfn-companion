@@ -9,12 +9,18 @@ class FakeSocket extends StreamChannelMixin<Object?> implements WebSocketChannel
   final outgoing = StreamController<Object?>();
   late final List<Object?> sent = [];
 
-  FakeSocket() {
+  /// The device has no such socket.
+  final bool broken;
+
+  FakeSocket({this.broken = false}) {
     outgoing.stream.listen(sent.add);
   }
 
   @override
-  Future<void> get ready async {}
+  Future<void> get ready async {
+    if (broken) throw WebSocketChannelException('404');
+  }
+
   @override
   Stream<Object?> get stream => incoming.stream;
   @override

@@ -34,6 +34,9 @@ class Harness {
   final link = FakeLinkHostApi();
   final events = StreamController<LinkStatus>.broadcast();
 
+  /// Another network, or the app is back on the screen.
+  final network = StreamController<void>.broadcast();
+
   /// What the user picks next, and the type that was asked for.
   List<Outgoing> picked = [];
   String? askedType;
@@ -45,6 +48,7 @@ class Harness {
     final scratch = Directory.systemTemp.createTempSync('g-os-test');
     addTearDown(() => scratch.deleteSync(recursive: true));
     addTearDown(events.close);
+    addTearDown(network.close);
     tester.view.physicalSize = const Size(1179, 2556);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -57,7 +61,7 @@ class Harness {
             MemoryStore([const Device(id: boardId, name: 'TFN TEST', wifi: '192.0.2.10')]),
           ),
           httpClientProvider.overrideWithValue((FakeNetwork()..boards['192.0.2.10'] = board).client),
-          networkEventsProvider.overrideWithValue(const Stream.empty()),
+          networkEventsProvider.overrideWithValue(network.stream),
           scratchProvider.overrideWithValue(() => scratch.createTemp()),
           shareProvider.overrideWithValue((f) async => shared.add((f.uri.pathSegments.last, f.readAsStringSync()))),
           pickFilesProvider.overrideWithValue(({type}) async {
